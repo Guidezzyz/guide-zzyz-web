@@ -3,17 +3,16 @@ import { motion } from "motion/react";
 
 export default function Community() {
   return (
-    <div className="min-h-screen bg-[#F5F5F5]" style={{ paddingTop: '140px', paddingBottom: '80px' }}>
-      <div className="container-custom max-w-5xl" style={{ margin: '0 auto' }}>
+    <div className="min-h-screen bg-[#F5F5F5] pb-16 pt-28 md:pb-20 md:pt-32">
+      <div className="container-custom max-w-5xl">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
-          className="text-center"
-          style={{ marginBottom: '64px' }}
+          className="mb-10 text-center md:mb-12"
         >
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-black" style={{ marginBottom: '24px' }}>
+          <h1 className="mb-4 text-4xl font-extrabold text-black md:mb-6 md:text-5xl lg:text-6xl">
             论坛
           </h1>
           <p className="text-lg md:text-xl" style={{ color: '#707070' }}>
