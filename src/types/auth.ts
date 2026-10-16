@@ -1,7 +1,13 @@
 export interface User {
   id:        string;
   username:  string;
+  nickname:  string;
   email:     string;
+  role:      "user" | "admin";
+  realName:  string;
+  gender:    "male" | "female" | "other" | "undisclosed";
+  enrollmentYear: number | null;
+  identityVerifiedAt: string | null;
   /** API 迁移后不再通过前端传递密码，保留字段以兼容已有代码，值为空字符串 */
   password:  string;
   avatar:    string; // base64 or URL
@@ -34,7 +40,11 @@ export interface AuthContextType {
 
 export interface RegisterData {
   username: string;
+  nickname: string;
   email:    string;
   password: string;
-  grade:    string;
+  realName: string;
+  gender: "male" | "female" | "other" | "undisclosed";
+  enrollmentYear: number;
+  registrationTicket: string;
 }

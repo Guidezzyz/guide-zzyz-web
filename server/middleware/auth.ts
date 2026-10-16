@@ -1,18 +1,24 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import pool from '../db';
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'guide-zzyz-dev-secret-change-in-prod';
 
+export type UserRole = 'user' | 'admin';
+
 export interface AuthRequest extends Request {
-  userId?:  string;
+  userId?: string;
   username?: string;
+  role?: UserRole;
 }
 
-export function authenticate(
-  req: AuthRequest,
-  res: Response,
-  next: NextFunction,
-): void {
+interface TokenPayload {
+  userId: string;
+  username: string;
+  role?: UserRole;
+}
+
+export function authenticate(req: AuthRequest, res: Response, next: NextFunction): void {
   const token = req.headers.authorization?.split(' ')[1];
 
   if (!token) {
@@ -21,11 +27,56 @@ export function authenticate(
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; username: string };
-    req.userId  = decoded.userId;
+    const decoded = jwt.verify(token, JWT_SECRET) as TokenPayload;
+    req.userId = decoded.userId;
     req.username = decoded.username;
+    req.role = decoded.role ?? 'user';
     next();
   } catch {
     res.status(401).json({ message: '登录已过期，请重新登录' });
+  }
+}
+
+export function optionalAuthenticate(req: AuthRequest, _res: Response, next: NextFunction): void {
+  const token = req.headers.authorization?.split(' ')[1];
+  if (!token) {
+    next();
+    return;
+  }
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET) as TokenPayload;
+    req.userId = decoded.userId;
+    req.username = decoded.username;
+    req.role = decoded.role ?? 'user';
+  } catch {
+    // Public forum reads remain available when an old token has expired.
+  }
+  next();
+}
+
+export async function requireAdmin(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  if (!req.userId) {
+    res.status(401).json({ message: '未登录，请先登录' });
+    return;
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT role, status FROM users WHERE id = $1`,
+      [req.userId],
+    );
+    if (rows.length === 0 || rows[0].role !== 'admin' || rows[0].status !== 'active') {
+      res.status(403).json({ message: '需要管理员权限' });
+      return;
+    }
+    req.role = 'admin';
+    next();
+  } catch (error) {
+    console.error('admin authorization error:', error);
+    res.status(500).json({ message: '服务器内部错误' });
   }
 }

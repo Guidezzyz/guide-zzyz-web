@@ -3,179 +3,336 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 import pool from '../db';
-import { authenticate, type AuthRequest } from '../middleware/auth';
+import { authenticate, type AuthRequest, type UserRole } from '../middleware/auth';
+import { sendVerificationEmail } from '../services/email';
+import {
+  createEmailCode,
+  createRegistrationTicket,
+  hashDirectorName,
+  hashEmailCode,
+  hashRegistrationTicket,
+  normalizeEmail,
+  safeEqualHex,
+} from '../security/verification';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET ?? 'guide-zzyz-dev-secret-change-in-prod';
+const EMAIL_CODE_PURPOSE = 'register';
+const EMAIL_CODE_MINUTES = 10;
+const REGISTRATION_TICKET_MINUTES = 20;
+const MAX_CODE_ATTEMPTS = 5;
 
-// ── POST /api/auth/register ────────────────────────────────────────────────────
-router.post('/register', async (req, res) => {
-  const { username, email, password, grade } = req.body as {
-    username: string; email: string; password: string; grade: string;
+function validEnrollmentYear(value: number): boolean {
+  return Number.isInteger(value) && value >= 1950 && value <= new Date().getFullYear() + 1;
+}
+
+function validGender(value: string): boolean {
+  return ['male', 'female', 'other', 'undisclosed'].includes(value);
+}
+
+function issueToken(user: { id: string; nickname: string; role: UserRole }): string {
+  return jwt.sign(
+    { userId: user.id, username: user.nickname, role: user.role },
+    JWT_SECRET,
+    { expiresIn: '30d' },
+  );
+}
+
+function publicUser(user: Record<string, unknown>) {
+  return {
+    id: user.id,
+    username: user.nickname || user.username,
+    nickname: user.nickname || user.username,
+    email: user.email,
+    role: user.role,
+    realName: user.real_name,
+    gender: user.gender,
+    enrollmentYear: user.enrollment_year,
+    avatar: user.avatar ?? '',
+    grade: user.grade ?? '',
+    bio: user.bio ?? '',
+    identityVerifiedAt: user.identity_verified_at,
+    createdAt: user.created_at,
   };
+}
 
-  if (!username || username.trim().length < 2)
-    return res.status(400).json({ success: false, message: '用户名至少需要2个字符' });
-  if (!email)
-    return res.status(400).json({ success: false, message: '邮箱不能为空' });
-  if (!password || password.length < 6)
-    return res.status(400).json({ success: false, message: '密码至少需要6位' });
+// Sends an email code. The response is deliberately generic to avoid account enumeration.
+router.post('/email-code', async (req, res) => {
+  const email = normalizeEmail(String(req.body?.email ?? ''));
+  if (!/^\S+@\S+\.\S+$/.test(email)) {
+    return res.status(400).json({ success: false, message: '请输入有效邮箱' });
+  }
 
   try {
-    const { rows } = await pool.query(
-      'SELECT id FROM users WHERE email = $1',
-      [email.toLowerCase()],
+    const recent = await pool.query(
+      `SELECT created_at FROM email_verification_codes
+       WHERE email = $1 AND purpose = $2
+       ORDER BY created_at DESC LIMIT 1`,
+      [email, EMAIL_CODE_PURPOSE],
     );
-    if (rows.length > 0)
-      return res.status(400).json({ success: false, message: '该邮箱已被注册' });
+    if (recent.rows.length > 0) {
+      const elapsed = Date.now() - new Date(recent.rows[0].created_at).getTime();
+      if (elapsed < 60_000) {
+        return res.status(429).json({ success: false, message: '验证码发送过于频繁，请稍后再试' });
+      }
+    }
 
-    const passwordHash = await bcrypt.hash(password, 10);
-    const id        = randomUUID();
-    const createdAt = new Date().toISOString();
-
+    const code = createEmailCode();
+    const expiresAt = new Date(Date.now() + EMAIL_CODE_MINUTES * 60_000);
+    const id = randomUUID();
     await pool.query(
-      `INSERT INTO users (id, username, email, password_hash, avatar, grade, bio, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [id, username.trim(), email.toLowerCase().trim(), passwordHash, '', grade ?? '', '', createdAt],
+      `INSERT INTO email_verification_codes
+       (id, email, purpose, code_hash, expires_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, email, EMAIL_CODE_PURPOSE, hashEmailCode(email, EMAIL_CODE_PURPOSE, code), expiresAt],
     );
 
-    const token = jwt.sign({ userId: id, username: username.trim() }, JWT_SECRET, { expiresIn: '30d' });
+    try {
+      await sendVerificationEmail({ to: email, code, expiresInMinutes: EMAIL_CODE_MINUTES });
+    } catch (error) {
+      await pool.query('DELETE FROM email_verification_codes WHERE id = $1', [id]);
+      throw error;
+    }
 
-    return res.json({
-      success: true,
-      message: '注册成功',
-      token,
-      user: {
-        id,
-        username: username.trim(),
-        email:    email.toLowerCase().trim(),
-        avatar:   '',
-        grade:    grade ?? '',
-        bio:      '',
-        createdAt,
-      },
-    });
-  } catch (err) {
-    console.error('register error:', err);
-    return res.status(500).json({ success: false, message: '服务器内部错误' });
+    return res.json({ success: true, message: '如果邮箱可用，验证码将很快送达' });
+  } catch (error) {
+    console.error('send email code error:', error);
+    return res.status(500).json({ success: false, message: '验证码发送失败，请稍后重试' });
   }
 });
 
-// ── POST /api/auth/login ──────────────────────────────────────────────────────
-router.post('/login', async (req, res) => {
-  const { email, password } = req.body as { email: string; password: string };
+// Verifies both email ownership and the protected cohort/director rule.
+router.post('/verify-registration', async (req, res) => {
+  const email = normalizeEmail(String(req.body?.email ?? ''));
+  const code = String(req.body?.code ?? '').trim();
+  const directorName = String(req.body?.directorName ?? '');
+  const enrollmentYear = Number(req.body?.enrollmentYear);
+  const genericFailure = { success: false, message: '注册核验信息不匹配或已过期' };
 
+  if (!/^\d{6}$/.test(code) || !directorName || !validEnrollmentYear(enrollmentYear)) {
+    return res.status(400).json(genericFailure);
+  }
+
+  const client = await pool.connect();
   try {
-    const { rows } = await pool.query(
-      'SELECT * FROM users WHERE email = $1',
-      [email.toLowerCase()],
+    await client.query('BEGIN');
+    const codeResult = await client.query(
+      `SELECT * FROM email_verification_codes
+       WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL
+       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [email, EMAIL_CODE_PURPOSE],
     );
-    if (rows.length === 0)
-      return res.status(400).json({ success: false, message: '该邮箱尚未注册' });
+    const row = codeResult.rows[0];
+    const submittedCodeHash = hashEmailCode(email, EMAIL_CODE_PURPOSE, code);
+    const codeValid = row &&
+      row.attempt_count < MAX_CODE_ATTEMPTS &&
+      new Date(row.expires_at).getTime() > Date.now() &&
+      safeEqualHex(row.code_hash, submittedCodeHash);
 
-    const u = rows[0];
-    const valid = await bcrypt.compare(password, u.password_hash);
-    if (!valid)
-      return res.status(400).json({ success: false, message: '密码错误' });
+    const cohortResult = await client.query(
+      `SELECT id, director_name_hash FROM cohort_verification_rules
+       WHERE enrollment_year = $1 AND status = 'active'`,
+      [enrollmentYear],
+    );
+    const cohort = cohortResult.rows[0];
+    const directorHash = hashDirectorName(directorName);
+    const directorValid = cohort && safeEqualHex(cohort.director_name_hash, directorHash);
 
-    const token = jwt.sign({ userId: u.id, username: u.username }, JWT_SECRET, { expiresIn: '30d' });
+    if (!codeValid || !directorValid) {
+      if (row) {
+        await client.query(
+          'UPDATE email_verification_codes SET attempt_count = attempt_count + 1 WHERE id = $1',
+          [row.id],
+        );
+      }
+      await client.query('COMMIT');
+      return res.status(400).json(genericFailure);
+    }
 
+    const ticket = createRegistrationTicket();
+    const now = new Date();
+    await client.query(
+      'UPDATE email_verification_codes SET consumed_at = $1 WHERE id = $2',
+      [now, row.id],
+    );
+    await client.query(
+      `INSERT INTO registration_verifications
+       (id, email, enrollment_year, email_verified_at, director_verified_at,
+        verification_ticket_hash, expires_at)
+       VALUES ($1, $2, $3, $4, $4, $5, $6)`,
+      [
+        randomUUID(),
+        email,
+        enrollmentYear,
+        now,
+        hashRegistrationTicket(ticket),
+        new Date(Date.now() + REGISTRATION_TICKET_MINUTES * 60_000),
+      ],
+    );
+    await client.query('COMMIT');
+    return res.json({ success: true, message: '身份核验成功', registrationTicket: ticket });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('registration verification error:', error);
+    return res.status(500).json({ success: false, message: '服务器内部错误' });
+  } finally {
+    client.release();
+  }
+});
+
+router.post('/register', async (req, res) => {
+  const email = normalizeEmail(String(req.body?.email ?? ''));
+  const nickname = String(req.body?.nickname ?? req.body?.username ?? '').trim();
+  const password = String(req.body?.password ?? '');
+  const realName = String(req.body?.realName ?? '').trim();
+  const gender = String(req.body?.gender ?? 'undisclosed');
+  const enrollmentYear = Number(req.body?.enrollmentYear);
+  const registrationTicket = String(req.body?.registrationTicket ?? '');
+
+  if (nickname.length < 2 || nickname.length > 100)
+    return res.status(400).json({ success: false, message: '昵称长度需要在 2 到 100 个字符之间' });
+  if (password.length < 8)
+    return res.status(400).json({ success: false, message: '密码至少需要 8 位' });
+  if (!realName || realName.length > 100)
+    return res.status(400).json({ success: false, message: '请输入真实姓名' });
+  if (!validGender(gender) || !validEnrollmentYear(enrollmentYear) || !registrationTicket)
+    return res.status(400).json({ success: false, message: '注册信息不完整' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const verification = await client.query(
+      `SELECT * FROM registration_verifications
+       WHERE verification_ticket_hash = $1 AND email = $2 AND enrollment_year = $3
+         AND consumed_at IS NULL AND expires_at > NOW()
+       FOR UPDATE`,
+      [hashRegistrationTicket(registrationTicket), email, enrollmentYear],
+    );
+    if (verification.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, message: '注册凭证无效或已过期，请重新核验' });
+    }
+
+    const duplicate = await client.query('SELECT id FROM users WHERE email = $1', [email]);
+    if (duplicate.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, message: '该邮箱已注册' });
+    }
+
+    const id = randomUUID();
+    const now = new Date();
+    const passwordHash = await bcrypt.hash(password, 12);
+    await client.query(
+      `INSERT INTO users
+       (id, username, nickname, email, password_hash, role, real_name, gender,
+        enrollment_year, email_verified_at, identity_verified_at, status, created_at, updated_at)
+       VALUES ($1, $2, $2, $3, $4, 'user', $5, $6, $7, $8, $8, 'active', $8, $8)`,
+      [id, nickname, email, passwordHash, realName, gender, enrollmentYear, now],
+    );
+    await client.query(
+      'UPDATE registration_verifications SET consumed_at = $1 WHERE id = $2',
+      [now, verification.rows[0].id],
+    );
+    await client.query('COMMIT');
+
+    const user = {
+      id,
+      username: nickname,
+      nickname,
+      email,
+      role: 'user' as UserRole,
+      real_name: realName,
+      gender,
+      enrollment_year: enrollmentYear,
+      avatar: '',
+      grade: '',
+      bio: '',
+      identity_verified_at: now,
+      created_at: now,
+    };
+    return res.status(201).json({
+      success: true,
+      message: '注册成功',
+      token: issueToken({ id, nickname, role: 'user' }),
+      user: publicUser(user),
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('register error:', error);
+    return res.status(500).json({ success: false, message: '服务器内部错误' });
+  } finally {
+    client.release();
+  }
+});
+
+router.post('/login', async (req, res) => {
+  const email = normalizeEmail(String(req.body?.email ?? ''));
+  const password = String(req.body?.password ?? '');
+  try {
+    const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+    const user = rows[0];
+    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      return res.status(400).json({ success: false, message: '邮箱或密码错误' });
+    }
+    if (user.status !== 'active') {
+      return res.status(403).json({ success: false, message: '账号已被停用' });
+    }
+    const role: UserRole = user.role === 'admin' ? 'admin' : 'user';
     return res.json({
       success: true,
       message: '登录成功',
-      token,
-      user: {
-        id:        u.id,
-        username:  u.username,
-        email:     u.email,
-        avatar:    u.avatar   ?? '',
-        grade:     u.grade    ?? '',
-        bio:       u.bio      ?? '',
-        createdAt: u.created_at,
-      },
+      token: issueToken({ id: user.id, nickname: user.nickname || user.username, role }),
+      user: publicUser(user),
     });
-  } catch (err) {
-    console.error('login error:', err);
+  } catch (error) {
+    console.error('login error:', error);
     return res.status(500).json({ success: false, message: '服务器内部错误' });
   }
 });
 
-// ── GET /api/auth/me ──────────────────────────────────────────────────────────
 router.get('/me', authenticate, async (req: AuthRequest, res) => {
   try {
-    const { rows } = await pool.query(
-      'SELECT id, username, email, avatar, grade, bio, created_at FROM users WHERE id = $1',
-      [req.userId],
-    );
-    if (rows.length === 0)
-      return res.status(404).json({ message: '用户不存在' });
-
-    const u = rows[0];
-    return res.json({
-      id:        u.id,
-      username:  u.username,
-      email:     u.email,
-      avatar:    u.avatar   ?? '',
-      grade:     u.grade    ?? '',
-      bio:       u.bio      ?? '',
-      createdAt: u.created_at,
-    });
-  } catch (err) {
-    console.error('me error:', err);
+    const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.userId]);
+    if (rows.length === 0) return res.status(404).json({ message: '用户不存在' });
+    return res.json(publicUser(rows[0]));
+  } catch (error) {
+    console.error('me error:', error);
     return res.status(500).json({ message: '服务器内部错误' });
   }
 });
 
-// ── PUT /api/auth/me ──────────────────────────────────────────────────────────
 router.put('/me', authenticate, async (req: AuthRequest, res) => {
-  const data = req.body as {
-    username?: string;
-    avatar?:   string;
-    grade?:    string;
-    bio?:      string;
+  const data = req.body as { nickname?: string; username?: string; avatar?: string; grade?: string; bio?: string };
+  const nickname = data.nickname ?? data.username;
+  if (nickname !== undefined && (nickname.trim().length < 2 || nickname.trim().length > 100))
+    return res.status(400).json({ success: false, message: '昵称长度需要在 2 到 100 个字符之间' });
+
+  const clauses: string[] = [];
+  const values: unknown[] = [];
+  const add = (sql: string, value: unknown) => {
+    values.push(value);
+    clauses.push(`${sql} = $${values.length}`);
   };
-
-  if (data.username !== undefined && data.username.trim().length < 2)
-    return res.status(400).json({ success: false, message: '用户名至少需要2个字符' });
-
-  const setClauses: string[] = [];
-  const values: unknown[]    = [];
-  let   idx = 1;
-
-  if (data.username !== undefined) { setClauses.push(`username = $${idx++}`); values.push(data.username.trim()); }
-  if (data.avatar   !== undefined) { setClauses.push(`avatar   = $${idx++}`); values.push(data.avatar); }
-  if (data.grade    !== undefined) { setClauses.push(`grade    = $${idx++}`); values.push(data.grade); }
-  if (data.bio      !== undefined) { setClauses.push(`bio      = $${idx++}`); values.push(data.bio); }
-
-  if (setClauses.length === 0)
+  if (nickname !== undefined) {
+    add('nickname', nickname.trim());
+    add('username', nickname.trim());
+  }
+  if (data.avatar !== undefined) add('avatar', data.avatar);
+  if (data.grade !== undefined) add('grade', data.grade);
+  if (data.bio !== undefined) add('bio', data.bio);
+  if (clauses.length === 0)
     return res.status(400).json({ success: false, message: '没有要更新的字段' });
 
   values.push(req.userId);
-
   try {
-    await pool.query(`UPDATE users SET ${setClauses.join(', ')} WHERE id = $${idx}`, values);
-
     const { rows } = await pool.query(
-      'SELECT id, username, email, avatar, grade, bio, created_at FROM users WHERE id = $1',
-      [req.userId],
+      `UPDATE users SET ${clauses.join(', ')}, updated_at = NOW()
+       WHERE id = $${values.length} RETURNING *`,
+      values,
     );
-    const u = rows[0];
-
-    return res.json({
-      success: true,
-      message: '资料更新成功',
-      user: {
-        id:        u.id,
-        username:  u.username,
-        email:     u.email,
-        avatar:    u.avatar   ?? '',
-        grade:     u.grade    ?? '',
-        bio:       u.bio      ?? '',
-        createdAt: u.created_at,
-      },
-    });
-  } catch (err) {
-    console.error('update profile error:', err);
+    return res.json({ success: true, message: '资料更新成功', user: publicUser(rows[0]) });
+  } catch (error) {
+    console.error('update profile error:', error);
     return res.status(500).json({ success: false, message: '服务器内部错误' });
   }
 });

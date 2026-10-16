@@ -32,4 +32,49 @@ npm i # 安装依赖
 npm run dev # 本地运行
 ```
 
+## 运行数据库与后端
+
+1. 创建 PostgreSQL 数据库 `guide_zzyz`。
+2. 复制 `.env.example` 为 `.env`，填写数据库和安全密钥。
+3. 运行 `npm run server:dev`。后端启动时会自动执行幂等数据库结构升级。
+4. 另开终端运行 `npm run dev`。Vite 会把 `/api` 转发到 `http://localhost:4000`。
+
+首次创建管理员时，先在 `.env` 填写 `ADMIN_EMAIL`、`ADMIN_PASSWORD`、
+`ADMIN_NICKNAME` 和 `ADMIN_REAL_NAME`，然后执行：
+
+```bash
+npm run admin:bootstrap
+```
+
+段长规则由管理员接口维护。批量导入请求示例：
+
+```json
+{
+  "rules": [
+    { "enrollmentYear": 2023, "directorName": "示例姓名" }
+  ]
+}
+```
+
+生产环境需配置 `RESEND_API_KEY` 和 `EMAIL_FROM`。开发环境未配置邮件服务时，
+验证码只会输出到后端终端，不会返回给浏览器。
+
+## 初始化论坛
+
+论坛帖子使用从 `00000000` 开始的永久八位编号，回复楼层和编号在删除后都不会复用。
+先启动一次后端完成数据库结构初始化，再在 `.env` 配置一个现有账号：
+
+```text
+FORUM_IMPORT_AUTHOR_EMAIL=负责旧帖的账号邮箱
+```
+
+然后执行以下命令，将 `public/posts/*.md` 幂等导入数据库：
+
+```bash
+npm run forum:migrate-static
+```
+
+旧评论 JSON 不包含可靠的用户身份，因此不会自动迁移。管理员登录后可以从导航栏进入
+`/admin/forum`，查看帖子和回复的实名作者，并执行隐藏、恢复和软删除。
+
 ---

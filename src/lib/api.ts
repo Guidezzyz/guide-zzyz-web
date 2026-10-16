@@ -54,13 +54,36 @@ export const authAPI = {
   /** 注册 */
   register: (data: {
     username: string;
+    nickname: string;
     email:    string;
     password: string;
-    grade:    string;
+    realName: string;
+    gender: 'male' | 'female' | 'other' | 'undisclosed';
+    enrollmentYear: number;
+    registrationTicket: string;
   }): Promise<AuthResponse> =>
     request<AuthResponse>('/auth/register', {
       method: 'POST',
       body:   JSON.stringify(data),
+    }),
+
+  /** 发送注册邮箱验证码 */
+  sendEmailCode: (email: string): Promise<{ success: boolean; message: string }> =>
+    request('/auth/email-code', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  /** 核验邮箱验证码及入学年份对应的段长 */
+  verifyRegistration: (data: {
+    email: string;
+    code: string;
+    enrollmentYear: number;
+    directorName: string;
+  }): Promise<{ success: boolean; message: string; registrationTicket: string }> =>
+    request('/auth/verify-registration', {
+      method: 'POST',
+      body: JSON.stringify(data),
     }),
 
   /** 登录 */
@@ -100,4 +123,107 @@ export const postsAPI = {
       method: 'POST',
       body:   JSON.stringify(data),
     }),
+};
+
+export interface ForumPostSummary {
+  number: string;
+  title: string;
+  authorLabel: string;
+  authorAvatar: string;
+  isAnonymous: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ForumPostDetail extends ForumPostSummary {
+  content: string;
+  canEdit: boolean;
+}
+
+export interface ForumComment {
+  id: string;
+  floor: number;
+  parentId: string | null;
+  parentFloor: number | null;
+  authorLabel: string;
+  authorAvatar: string;
+  isAnonymous: boolean;
+  isOriginalPoster: boolean;
+  content: string | null;
+  deleted: boolean;
+  canEdit: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const forumAPI = {
+  listPosts: (page = 1, pageSize = 20, keyword = ''): Promise<{
+    items: ForumPostSummary[];
+    page: number;
+    pageSize: number;
+    total: number;
+  }> => request(`/forum/posts?page=${page}&pageSize=${pageSize}&keyword=${encodeURIComponent(keyword)}`),
+
+  getPost: (number: string): Promise<ForumPostDetail> =>
+    request(`/forum/posts/${number}`),
+
+  createPost: (data: { title: string; content: string; isAnonymous: boolean }): Promise<ForumPostDetail> =>
+    request('/forum/posts', { method: 'POST', body: JSON.stringify(data) }),
+
+  updatePost: (number: string, data: { title: string; content: string }): Promise<{ success: boolean }> =>
+    request(`/forum/posts/${number}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+  deletePost: (number: string): Promise<{ success: boolean }> =>
+    request(`/forum/posts/${number}`, { method: 'DELETE' }),
+
+  listComments: (number: string): Promise<ForumComment[]> =>
+    request(`/forum/posts/${number}/comments`),
+
+  createComment: (number: string, data: { content: string; parentId: string | null; isAnonymous: boolean }): Promise<ForumComment> =>
+    request(`/forum/posts/${number}/comments`, { method: 'POST', body: JSON.stringify(data) }),
+
+  updateComment: (id: string, content: string): Promise<{ success: boolean }> =>
+    request(`/forum/comments/${id}`, { method: 'PATCH', body: JSON.stringify({ content }) }),
+
+  deleteComment: (id: string): Promise<{ success: boolean }> =>
+    request(`/forum/comments/${id}`, { method: 'DELETE' }),
+};
+
+export interface AdminForumPost {
+  number: string;
+  title: string;
+  content: string;
+  isAnonymous: boolean;
+  status: string;
+  author: {
+    id: string;
+    nickname: string;
+    realName: string;
+    email: string;
+    enrollmentYear: number | null;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminForumComment {
+  id: string;
+  floor: number;
+  publicLabel: string;
+  content: string;
+  isAnonymous: boolean;
+  status: string;
+  author: AdminForumPost['author'];
+  createdAt: string;
+}
+
+export const adminForumAPI = {
+  listPosts: (page = 1): Promise<AdminForumPost[]> =>
+    request(`/admin/forum/posts?page=${page}&pageSize=50`),
+  listComments: (number: string): Promise<AdminForumComment[]> =>
+    request(`/admin/forum/posts/${number}/comments`),
+  setPostStatus: (number: string, status: 'published' | 'hidden' | 'deleted_by_admin'): Promise<{ success: boolean }> =>
+    request(`/admin/forum/posts/${number}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  setCommentStatus: (id: string, status: 'published' | 'hidden' | 'deleted_by_admin'): Promise<{ success: boolean }> =>
+    request(`/admin/forum/comments/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
 };

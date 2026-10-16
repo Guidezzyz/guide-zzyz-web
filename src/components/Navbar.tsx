@@ -89,6 +89,7 @@ export default function Navbar() {
     { path: "/submit", label: "投稿" },
     { path: "/community", label: "论坛" },
     { path: "/join-us", label: "加入我们" },
+    ...(user?.role === "admin" ? [{ path: "/admin/forum", label: "论坛管理" }] : []),
   ];
 
   const openLogin = () => {
