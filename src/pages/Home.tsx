@@ -113,14 +113,14 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5]">
+    <div className="home-page min-h-screen overflow-x-clip bg-[#F5F5F5]">
       {/* Hero Section */}
-      <section className="relative h-[60vh] md:h-[70vh] lg:h-screen flex items-center justify-center overflow-hidden">
+      <section className="relative flex h-[70svh] min-h-[520px] items-center justify-center overflow-hidden md:h-[78svh] lg:h-[100svh]">
         <div className="absolute inset-0 z-0">
           <img
             src={Hero}
             alt="Hero Background"
-            className="w-full h-full object-cover"
+            className="h-full w-full object-cover object-center"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/65 to-black/75"></div>
         </div>
@@ -129,7 +129,7 @@ export default function Home() {
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8 }}
-          className="relative z-10 text-center px-4 container-custom mx-auto"
+          className="container-custom relative z-10 mx-auto max-w-5xl px-4 text-center"
         >
           <h1
             className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-extrabold mb-8 md:mb-10 drop-shadow-2xl tracking-tight"
@@ -241,7 +241,7 @@ export default function Home() {
           </motion.div>
 
           {/* Stats Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 md:gap-8">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-6 lg:gap-8">
             {[
               {
                 icon: Award,
@@ -272,11 +272,10 @@ export default function Home() {
                   scale: 1.03,
                   transition: { duration: 0.2 },
                 }}
-                className="bg-white rounded-3xl md:rounded-[40px] shadow-md hover:shadow-lg transition-all flex flex-col"
-                style={{ padding: "32px 28px" }}
+                className="flex flex-col rounded-3xl bg-white p-6 shadow-md transition-all hover:shadow-lg lg:rounded-[40px] lg:p-7"
               >
                 <div
-                  className="flex items-center gap-10"
+                  className="flex flex-col items-center gap-3 text-center lg:flex-row lg:gap-5 lg:text-left"
                   style={{ marginBottom: "0" }}
                 >
                   <div
@@ -285,8 +284,7 @@ export default function Home() {
                     <item.icon className="w-11 h-11 md:w-[52px] md:h-[52px] text-white" />
                   </div>
                   <p
-                    className="text-[#48556a] font-bold"
-                    style={{ fontSize: "28px" }}
+                    className="text-xl font-bold text-[#48556a] lg:text-2xl"
                   >
                     {item.label}
                   </p>
@@ -295,7 +293,7 @@ export default function Home() {
                   <p
                     className="font-extrabold text-black"
                     style={{
-                      fontSize: "86px",
+                      fontSize: "clamp(3.25rem, 8vw, 5.375rem)",
                       lineHeight: "1.1",
                     }}
                   >
@@ -366,13 +364,13 @@ export default function Home() {
                 exit={{ opacity: 0, y: -20 }}
                 transition={{ duration: 0.4 }}
               >
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
+                <div className="grid grid-cols-1 gap-6 md:gap-8 lg:grid-cols-2 lg:items-stretch">
                   {/* Image Section */}
                   <motion.div
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.5 }}
-                    className="bg-white rounded-2xl md:rounded-3xl overflow-hidden flex items-center justify-center"
+                    className="flex aspect-[6/5] items-center justify-center overflow-hidden rounded-2xl bg-white md:rounded-3xl lg:aspect-auto lg:min-h-[520px]"
                     style={{
                       boxShadow:
                         "0 4px 20px rgba(0, 0, 0, 0.08), 0 -2px 10px rgba(0, 0, 0, 0.04)",
@@ -382,12 +380,11 @@ export default function Home() {
                       <img
                         src={platforms[selectedPlatform].image}
                         alt={platforms[selectedPlatform].name}
-                        className="w-full h-full object-cover"
+                        className="h-full w-full object-contain"
                       />
                     ) : (
                       <div
-                        className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200"
-                        style={{ minHeight: "360px" }}
+                        className="flex h-full min-h-[320px] w-full items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200"
                       >
                         <div className="text-center">
                           <BookOpen className="w-16 h-16 md:w-20 md:h-20 text-slate-400 mx-auto mb-4" />
@@ -407,8 +404,7 @@ export default function Home() {
                     initial={{ opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.5 }}
-                    className="bg-[#FFFFFF] rounded-2xl md:rounded-3xl shadow-lg flex flex-col justify-center"
-                    style={{ padding: "36px 52px" }}
+                    className="flex flex-col justify-center rounded-2xl bg-white p-6 shadow-lg sm:p-8 md:rounded-3xl lg:p-10 xl:px-12"
                   >
                     <h3
                       className="text-xl md:text-2xl lg:text-3xl font-bold text-black"
@@ -482,45 +478,39 @@ export default function Home() {
                   font-style: normal;
                 }
 
-                /* 强制响应式布局 */
+                /* 首页成员卡片的局部响应式布局 */
                 .member-card-inner {
                   display: flex;
-                  flex-direction: column; /* 手机端默认上下 */
+                  flex-direction: column;
                   align-items: center;
                   gap: 32px;
                   position: relative;
                   z-index: 10;
-                  justifyContent: "space-between";
-                }
-
-                .member-card-wrapper {
-                  min-height: 840px; /* 手机端默认最小高度 */
                 }
 
                 .member-avatar-box {
-                  width: 160px; /* 手机端头像大小 */
-                  height: 160px;
+                  width: 144px;
+                  height: 144px;
                   flex-shrink: 0;
                 }
-                
+
                 @media (min-width: 768px) {
+                  .member-card {
+                    min-height: 620px;
+                  }
                   .member-card-inner {
-                    flex-direction: row; /* 电脑端左右排布 */
-                    align-items: stretch;
+                    flex-direction: row;
+                    align-items: flex-start;
                     gap: 48px;
-                    justifyContent: "space-between";
                   }
                   .member-avatar-box {
-                    width: 240px; /* 电脑端大头像 */
-                    height: 240px;
-                  }
-                  .member-card-wrapper {
-                    min-height: 640px; 
+                    width: 220px;
+                    height: 220px;
                   }
                 }
               `}} />
 
-              <div className="member-card-wrapper">
+              <div>
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={currentMember}
@@ -528,9 +518,9 @@ export default function Home() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -20 }}
                     transition={{ duration: 0.5, ease: "easeOut" }}
-                    className="relative z-10 bg-white mx-auto overflow-hidden"
-                    style={{ 
-                      marginBottom: "10px", padding: "40px", borderRadius: "32px",height: "100%",
+                    className="member-card relative z-10 mx-auto overflow-hidden rounded-3xl bg-white p-5 sm:p-8 lg:p-10"
+                    style={{
+                      marginBottom: "10px",
                       boxShadow: "0 20px 40px -15px rgba(0,0,0,0.08)",
                       border: "1px solid rgba(255,255,255,0.8)"
                     }}
@@ -575,7 +565,7 @@ export default function Home() {
                         
                         <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginBottom: "24px" }}>
                           
-                          <div style={{ display: "flex", alignItems: "flex-end", gap: "16px" }}>
+                          <div className="flex flex-wrap items-end gap-3 sm:gap-4">
                             <h3 className="ma-shan-zheng-regular" style={{ fontSize: "clamp(2rem, 6vw, 2.8rem)", color: "#1a1a1a", margin: 0, lineHeight: 1 }}>
                               {teamMembers[currentMember].name}
                             </h3>
@@ -597,45 +587,22 @@ export default function Home() {
                           
                         </div>
 
-                        <div style={{ 
-                          display: "flex", 
-                          flexDirection: "column", 
-                          gap: "12px",
-                          marginBottom: "32px", 
-                          width: "100%" 
-                        }}>
-                          {teamMembers[currentMember].tags?.reduce((result: string[][], value, index, array) => {
-                            if (index % 2 === 0) result.push(array.slice(index, index + 2));
-                            return result;
-                          }, []).map((pair, rowIndex) => (
-                            
-                            <div 
-                              key={rowIndex} 
-                              style={{ 
-                                display: "flex", 
-                                flexWrap: "wrap", 
-                                rowGap: "12px", 
-                                columnGap: "clamp(8px, 4vw, 24px)", 
-                                justifyContent: "flex-start" 
-                              }}
-                            >
-                              {pair.map((tag, colIndex) => {
+                        <div className="mb-8 flex w-full flex-wrap gap-3">
+                          {teamMembers[currentMember].tags?.map((tag, tagIndex) => {
                                 const hexToRgba = (hex: string, alpha: number) => {
                                   const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
                                   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
                                 };
                                 const glow = hexToRgba(teamMembers[currentMember].themeColor, 0.12);
-                                
+
                                 return (
                                   <span
-                                    key={colIndex} 
-                                    style={{ 
-                                      display: "inline-block", 
-                                      padding: "6px 32px", 
-                                      fontFamily: "PianPian", 
-                                      fontSize: "0.9rem", 
-                                      color: "#48556a", 
-                                      fontWeight: 400, 
+                                    key={`${tag}-${tagIndex}`}
+                                    className="inline-block max-w-full rounded-full px-4 py-1.5 text-sm"
+                                    style={{
+                                      fontFamily: "PianPian",
+                                      color: "#48556a",
+                                      fontWeight: 400,
                                       letterSpacing: "1px",
                                       background: `linear-gradient(90deg, transparent 0%, ${glow} 20%, ${glow} 80%, transparent 100%)`
                                     }}
@@ -644,17 +611,9 @@ export default function Home() {
                                   </span>
                                 );
                               })}
-                            </div>
-                          ))}
                         </div>
 
-                        <div className="font-story" style={{ 
-                          position: "relative", 
-                          background: "#f8fafc", 
-                          borderRadius: "16px", 
-                          padding: "36px 48px", 
-                          border: "1px solid #f1f5f9"
-                        }}>
+                        <div className="font-story relative rounded-2xl border border-slate-100 bg-slate-50 px-6 py-8 sm:px-10 sm:py-9">
                           <span style={{ 
                             position: "absolute", top: "12px", left: "16px", 
                             fontSize: "64px", fontFamily: "Georgia, serif", 
@@ -759,9 +718,9 @@ export default function Home() {
               欢迎通过以下方式与我们取得联系
             </p>
 
-            <div style={{ display: 'flex', gap: '32px', flexWrap: 'wrap' }}>
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8">
               {/* Left side - Contact Cards */}
-              <div style={{ flex: '1 1 400px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div className="flex min-w-0 flex-col gap-6">
                 {/* Email Card */}
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
@@ -788,7 +747,7 @@ export default function Home() {
                   </p>
                   <a
                     href="mailto:guide_zzyz@163.com"
-                    className="text-[#0067D1] font-semibold text-base md:text-lg hover:underline inline-block"
+                    className="inline-block break-all text-base font-semibold text-[#0067D1] hover:underline md:text-lg"
                   >
                     guide_zzyz@163.com
                   </a>
@@ -822,7 +781,7 @@ export default function Home() {
               </div>
 
               {/* Right side - QR Code */}
-              <div style={{ flex: '0 0 auto', display: 'flex', minWidth: '280px' }}>
+              <div className="flex min-w-0">
                 <motion.div
                   initial={{ opacity: 0, scale: 0.9 }}
                   whileInView={{ opacity: 1, scale: 1 }}
@@ -835,7 +794,7 @@ export default function Home() {
                     <img
                       src={ImageQrCode}
                       alt="公众号二维码"
-                      className="w-full h-full object-cover"
+                      className="h-full w-full object-contain"
                     />
                   </div>
                   <p className="text-base md:text-lg font-bold text-black" style={{ marginBottom: '4px' }}>

@@ -41,7 +41,7 @@
     min-height: 100vh;
   }
 
-  h1 {
+  :where(h1):not([class]) {
     color: var(--color-text);
     font-size: clamp(2.5rem, 6vw, 4rem);
     font-weight: 800;
@@ -49,7 +49,7 @@
     letter-spacing: -0.02em;
   }
 
-  h2 {
+  :where(h2):not([class]) {
     color: var(--color-text);
     font-size: clamp(2rem, 5vw, 3rem);
     font-weight: 800;
@@ -57,14 +57,14 @@
     letter-spacing: -0.01em;
   }
 
-  h3 {
+  :where(h3):not([class]) {
     color: var(--color-text);
     font-size: clamp(1.5rem, 4vw, 2rem);
     font-weight: 700;
     line-height: 1.3;
   }
 
-  p {
+  :where(p):not([class]) {
     color: var(--color-text-secondary);
     font-size: clamp(1rem, 2.5vw, 1.25rem);
     line-height: 1.8;
