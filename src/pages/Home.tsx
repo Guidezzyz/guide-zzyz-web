@@ -490,7 +490,13 @@ export default function Home() {
                   gap: 32px;
                   position: relative;
                   z-index: 10;
+                  justifyContent: "space-between";
                 }
+
+                .member-card-wrapper {
+                  min-height: 840px; /* 手机端默认最小高度 */
+                }
+
                 .member-avatar-box {
                   width: 160px; /* 手机端头像大小 */
                   height: 160px;
@@ -502,178 +508,184 @@ export default function Home() {
                     flex-direction: row; /* 电脑端左右排布 */
                     align-items: stretch;
                     gap: 48px;
+                    justifyContent: "space-between";
                   }
                   .member-avatar-box {
                     width: 240px; /* 电脑端大头像 */
                     height: 240px;
                   }
+                  .member-card-wrapper {
+                    min-height: 640px; 
+                  }
                 }
               `}} />
 
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={currentMember}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -20 }}
-                  transition={{ duration: 0.5, ease: "easeOut" }}
-                  className="relative z-10 bg-white mx-auto overflow-hidden"
-                  style={{ 
-                    marginBottom: "10px", padding: "40px", borderRadius: "32px",
-                    boxShadow: "0 20px 40px -15px rgba(0,0,0,0.08)",
-                    border: "1px solid rgba(255,255,255,0.8)"
-                  }}
-                >
-                  
-                  <div style={{
-                    position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
-                    background: `
-                      radial-gradient(circle at top right, ${teamMembers[currentMember].themeColor}25 0%, transparent 45%),
-                      radial-gradient(circle at bottom left, ${teamMembers[currentMember].themeColor}10 0%, transparent 35%)
-                    `,
-                    zIndex: 0, pointerEvents: "none",
-                    transition: "background 0.5s ease"
-                  }} />
+              <div className="member-card-wrapper">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={currentMember}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    transition={{ duration: 0.5, ease: "easeOut" }}
+                    className="relative z-10 bg-white mx-auto overflow-hidden"
+                    style={{ 
+                      marginBottom: "10px", padding: "40px", borderRadius: "32px",height: "100%",
+                      boxShadow: "0 20px 40px -15px rgba(0,0,0,0.08)",
+                      border: "1px solid rgba(255,255,255,0.8)"
+                    }}
+                  >
+                    
+                    <div style={{
+                      position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
+                      background: `
+                        radial-gradient(circle at top right, ${teamMembers[currentMember].themeColor}25 0%, transparent 45%),
+                        radial-gradient(circle at bottom left, ${teamMembers[currentMember].themeColor}10 0%, transparent 35%)
+                      `,
+                      zIndex: 0, pointerEvents: "none",
+                      transition: "background 0.5s ease"
+                    }} />
 
-                  <div className="member-card-inner">
+                    <div className="member-card-inner">
 
-                    {/* === 左侧：头像区 === */}
-                    <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-start", paddingTop: "10px" }}>
-                      <div className="member-avatar-box" style={{ position: "relative" }}>
-                        <div style={{
-                          position: "absolute", top: "-10px", left: "-10px", right: "-10px", bottom: "-10px",
-                          background: `radial-gradient(circle, ${teamMembers[currentMember].themeColor}88 0%, transparent 60%)`,
-                          filter: "blur(15px)", zIndex: 0, borderRadius: "50%",
-                          transition: "background 0.5s ease"
-                        }} />
-                        
-                        <img 
-                          src={teamMembers[currentMember].avatar} 
-                          alt={teamMembers[currentMember].name}
-                          style={{
-                            width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%",
-                            position: "relative", zIndex: 1, border: "4px solid white",
-                            boxShadow: "0 8px 20px rgba(0,0,0,0.1)"
-                          }}
-                        />
+                      {/* === 左侧：头像区 === */}
+                      <div style={{ display: "flex", justifyContent: "center", alignItems: "flex-start", paddingTop: "10px" }}>
+                        <div className="member-avatar-box" style={{ position: "relative" }}>
+                          <div style={{
+                            position: "absolute", top: "-10px", left: "-10px", right: "-10px", bottom: "-10px",
+                            background: `radial-gradient(circle, ${teamMembers[currentMember].themeColor}88 0%, transparent 60%)`,
+                            filter: "blur(15px)", zIndex: 0, borderRadius: "50%",
+                            transition: "background 0.5s ease"
+                          }} />
+                          
+                          <img 
+                            src={teamMembers[currentMember].avatar} 
+                            alt={teamMembers[currentMember].name}
+                            style={{
+                              width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%",
+                              position: "relative", zIndex: 1, border: "4px solid white",
+                              boxShadow: "0 8px 20px rgba(0,0,0,0.1)"
+                            }}
+                          />
+                        </div>
                       </div>
-                    </div>
 
-                    {/* === 右侧：内容区 === */}
-                    <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", width: "100%" }}>
-                      
-                      <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginBottom: "24px" }}>
+                      {/* === 右侧：内容区 === */}
+                      <div style={{ flex: "1 1 auto", display: "flex", flexDirection: "column", width: "100%" }}>
                         
-                        <div style={{ display: "flex", alignItems: "flex-end", gap: "16px" }}>
-                          <h3 className="ma-shan-zheng-regular" style={{ fontSize: "2.8rem", color: "#1a1a1a", margin: 0, lineHeight: 1 }}>
-                            {teamMembers[currentMember].name}
-                          </h3>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginBottom: "24px" }}>
+                          
+                          <div style={{ display: "flex", alignItems: "flex-end", gap: "16px" }}>
+                            <h3 className="ma-shan-zheng-regular" style={{ fontSize: "clamp(2rem, 6vw, 2.8rem)", color: "#1a1a1a", margin: 0, lineHeight: 1 }}>
+                              {teamMembers[currentMember].name}
+                            </h3>
+                            <span style={{ 
+                              fontSize: "clamp(1.5rem, 4vw, 2.0rem)", fontWeight: 900, margin: 0, lineHeight: 1,
+                              backgroundImage: `linear-gradient(to right, ${teamMembers[currentMember].themeColor}, #00BCD4)`,
+                              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent"
+                            }}>
+                              「{teamMembers[currentMember].role}」
+                            </span>
+                          </div>
+
                           <span style={{ 
-                            fontSize: "2.0rem", fontWeight: 900, margin: 0, lineHeight: 1,
-                            backgroundImage: `linear-gradient(to right, ${teamMembers[currentMember].themeColor}, #00BCD4)`,
-                            WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent"
+                            fontSize: "1.05rem", color: "#64748b", margin: 0, 
+                            lineHeight: 2, fontWeight: 500, letterSpacing: "1px" 
                           }}>
-                            「{teamMembers[currentMember].role}」
+                            {teamMembers[currentMember].university}
+                          </span>
+                          
+                        </div>
+
+                        <div style={{ 
+                          display: "flex", 
+                          flexDirection: "column", 
+                          gap: "12px",
+                          marginBottom: "32px", 
+                          width: "100%" 
+                        }}>
+                          {teamMembers[currentMember].tags?.reduce((result: string[][], value, index, array) => {
+                            if (index % 2 === 0) result.push(array.slice(index, index + 2));
+                            return result;
+                          }, []).map((pair, rowIndex) => (
+                            
+                            <div 
+                              key={rowIndex} 
+                              style={{ 
+                                display: "flex", 
+                                flexWrap: "wrap", 
+                                rowGap: "12px", 
+                                columnGap: "clamp(8px, 4vw, 24px)", 
+                                justifyContent: "flex-start" 
+                              }}
+                            >
+                              {pair.map((tag, colIndex) => {
+                                const hexToRgba = (hex: string, alpha: number) => {
+                                  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+                                  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                                };
+                                const glow = hexToRgba(teamMembers[currentMember].themeColor, 0.12);
+                                
+                                return (
+                                  <span
+                                    key={colIndex} 
+                                    style={{ 
+                                      display: "inline-block", 
+                                      padding: "6px 32px", 
+                                      fontFamily: "PianPian", 
+                                      fontSize: "0.9rem", 
+                                      color: "#48556a", 
+                                      fontWeight: 400, 
+                                      letterSpacing: "1px",
+                                      background: `linear-gradient(90deg, transparent 0%, ${glow} 20%, ${glow} 80%, transparent 100%)`
+                                    }}
+                                  >
+                                    {tag}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="font-story" style={{ 
+                          position: "relative", 
+                          background: "#f8fafc", 
+                          borderRadius: "16px", 
+                          padding: "36px 48px", 
+                          border: "1px solid #f1f5f9"
+                        }}>
+                          <span style={{ 
+                            position: "absolute", top: "12px", left: "16px", 
+                            fontSize: "64px", fontFamily: "Georgia, serif", 
+                            color: teamMembers[currentMember].themeColor,
+                            lineHeight: 1, userSelect: "none", transition: "color 0.5s ease"
+                          }}>
+                            “
+                          </span>
+                          
+                          <p style={{ 
+                            margin: 0, textIndent: "2em", color: "#48556a", 
+                            lineHeight: 1.5, fontFamily:"Zhi Mang Xing",fontSize: "1.5rem", position: "relative", zIndex: 1 
+                          }}>
+                            {teamMembers[currentMember].message}
+                          </p>
+
+                          <span style={{ 
+                            position: "absolute", bottom: "-12px", right: "16px", 
+                            fontSize: "64px", fontFamily: "Georgia, serif", 
+                            color: teamMembers[currentMember].themeColor, 
+                            lineHeight: 1, userSelect: "none", transition: "color 0.5s ease"
+                          }}>
+                            ”
                           </span>
                         </div>
 
-                        <span style={{ 
-                          fontSize: "1.05rem", color: "#64748b", margin: 0, 
-                          lineHeight: 2, fontWeight: 500, letterSpacing: "1px" 
-                        }}>
-                          {teamMembers[currentMember].university}
-                        </span>
-                        
                       </div>
-
-                      <div style={{ 
-                        display: "flex", 
-                        flexDirection: "column", 
-                        gap: "12px",
-                        marginBottom: "32px", 
-                        width: "100%" 
-                      }}>
-                        {teamMembers[currentMember].tags?.reduce((result: string[][], value, index, array) => {
-                          if (index % 2 === 0) result.push(array.slice(index, index + 2));
-                          return result;
-                        }, []).map((pair, rowIndex) => (
-                          
-                          <div 
-                            key={rowIndex} 
-                            style={{ 
-                              display: "flex", 
-                              flexWrap: "wrap", 
-                              rowGap: "12px", 
-                              columnGap: "clamp(8px, 4vw, 24px)", 
-                              justifyContent: "flex-start" 
-                            }}
-                          >
-                            {pair.map((tag, colIndex) => {
-                              const hexToRgba = (hex: string, alpha: number) => {
-                                const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
-                                return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-                              };
-                              const glow = hexToRgba(teamMembers[currentMember].themeColor, 0.12);
-                              
-                              return (
-                                <span
-                                  key={colIndex} 
-                                  style={{ 
-                                    display: "inline-block", 
-                                    padding: "6px 32px", 
-                                    fontFamily: "PianPian", 
-                                    fontSize: "0.9rem", 
-                                    color: "#48556a", 
-                                    fontWeight: 400, 
-                                    letterSpacing: "1px",
-                                    background: `linear-gradient(90deg, transparent 0%, ${glow} 20%, ${glow} 80%, transparent 100%)`
-                                  }}
-                                >
-                                  {tag}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="font-story" style={{ 
-                        position: "relative", 
-                        background: "#f8fafc", 
-                        borderRadius: "16px", 
-                        padding: "36px 48px", 
-                        border: "1px solid #f1f5f9"
-                      }}>
-                        <span style={{ 
-                          position: "absolute", top: "12px", left: "16px", 
-                          fontSize: "64px", fontFamily: "Georgia, serif", 
-                          color: teamMembers[currentMember].themeColor,
-                          lineHeight: 1, userSelect: "none", transition: "color 0.5s ease"
-                        }}>
-                          “
-                        </span>
-                        
-                        <p style={{ 
-                          margin: 0, textIndent: "2em", color: "#48556a", 
-                          lineHeight: 1.5, fontFamily:"Zhi Mang Xing",fontSize: "1.5rem", position: "relative", zIndex: 1 
-                        }}>
-                          {teamMembers[currentMember].message}
-                        </p>
-
-                        <span style={{ 
-                          position: "absolute", bottom: "-12px", right: "16px", 
-                          fontSize: "64px", fontFamily: "Georgia, serif", 
-                          color: teamMembers[currentMember].themeColor, 
-                          lineHeight: 1, userSelect: "none", transition: "color 0.5s ease"
-                        }}>
-                          ”
-                        </span>
-                      </div>
-
                     </div>
-                  </div>
-                </motion.div>
-              </AnimatePresence>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
 
               <div className="flex justify-center items-center gap-6 relative z-10" style={{ marginTop: "40px" }}>
                 <motion.button
