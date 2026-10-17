@@ -244,3 +244,35 @@
 - `src/pages/Notifications.tsx`
 - `src/pages/Profile.tsx`
 - `src/routes.ts`
+
+## 2026-10-17：投稿文件上传与管理员审核
+
+### 新增功能
+
+- 投稿页面由仅记录文件名升级为真实文件上传，并显示上传进度、格式、大小及服务端错误提示。
+- 投稿文件默认私有保存，采用随机存储名；服务端限制压缩文件格式、50 MB 大小并核验常见压缩格式文件头。
+- 投稿记录新增存储信息、审核状态、审核人、审核时间和审核意见。
+- 新投稿会向所有启用状态的管理员发送站内通知，并通过现有邮件服务发送审核提醒；邮件失败不影响投稿保存。
+- 管理后台新增“投稿审核”，管理员可查看投稿人实名资料、下载文件、通过、驳回或重新审核投稿。
+- 用户可在个人中心查看投稿审核状态和管理员意见，审核结果同时发送站内通知。
+- 新增可配置的投稿存储目录、文件大小上限和站点基础地址。
+
+### 修改文件
+
+- `.env.example`
+- `.gitignore`
+- `docs/CHANGELOG_FYM.md`
+- `package.json`
+- `package-lock.json`
+- `server/routes/admin.ts`
+- `server/routes/posts.ts`
+- `server/scripts/init-db.ts`
+- `server/schema.sql`
+- `server/services/email.ts`
+- `server/services/submission-storage.ts`
+- `src/context/AuthContext.tsx`
+- `src/lib/api.ts`
+- `src/pages/AdminForum.tsx`
+- `src/pages/Profile.tsx`
+- `src/pages/Submit.tsx`
+- `src/types/auth.ts`

@@ -23,10 +23,8 @@ export function setToken(token: string | null): void {
 // ── 通用请求封装 ──────────────────────────────────────────────────────────────
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string>),
-  };
+  const headers: Record<string, string> = { ...(options.headers as Record<string, string>) };
+  if (!(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const res  = await fetch(`${API_BASE}${url}`, { ...options, headers });
@@ -126,15 +124,27 @@ export const postsAPI = {
   getMyPosts: (): Promise<Post[]> =>
     request<Post[]>('/posts'),
 
-  /** 新增投稿记录（需 token） */
-  addPost: (data: {
-    category: string;
-    fileName: string;
-    fileSize: number;
-  }): Promise<Post> =>
-    request<Post>('/posts', {
-      method: 'POST',
-      body:   JSON.stringify(data),
+  /** 上传真实投稿文件（需 token） */
+  addPost: (data: { category: string; file: File }, onProgress?: (percent: number) => void): Promise<Post> =>
+    new Promise((resolve, reject) => {
+      const form = new FormData();
+      form.append('category', data.category);
+      form.append('file', data.file);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/posts`);
+      const token = getToken();
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
+      };
+      xhr.onload = () => {
+        let body: unknown = {};
+        try { body = xhr.responseText ? JSON.parse(xhr.responseText) : {}; } catch { body = { message: '服务器返回了无效响应' }; }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(body as Post);
+        else reject(body);
+      };
+      xhr.onerror = () => reject({ message: '网络连接失败，请稍后重试' });
+      xhr.send(form);
     }),
 };
 
@@ -336,6 +346,20 @@ export interface AdminContactMessage {
   updatedAt: string;
 }
 
+export interface AdminSubmission {
+  id: string;
+  category: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string | null;
+  submittedAt: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewedAt: string | null;
+  reviewNote: string;
+  author: { id: string; nickname: string; realName: string; email: string; enrollmentYear: number | null };
+  reviewer: { nickname: string; realName: string } | null;
+}
+
 export interface AdminAuditLog {
   id: string;
   action: string;
@@ -400,6 +424,24 @@ export const adminForumAPI = {
     request('/admin/announcements', { method: 'POST', body: JSON.stringify(data) }),
   updateAnnouncement: (id: string, data: AnnouncementInput): Promise<{ success: boolean }> =>
     request(`/admin/announcements/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listSubmissions: (): Promise<AdminSubmission[]> => request('/admin/submissions'),
+  reviewSubmission: (id: string, status: AdminSubmission['status'], reviewNote: string): Promise<{ success: boolean }> =>
+    request(`/admin/submissions/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, reviewNote }) }),
+  downloadSubmission: async (id: string, fileName: string): Promise<void> => {
+    const headers: Record<string, string> = {};
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(`${API_BASE}/admin/submissions/${id}/file`, { headers });
+    if (!response.ok) {
+      let error: { message?: string } = {};
+      try { error = await response.json(); } catch { /* use fallback below */ }
+      throw { message: error.message ?? '文件下载失败' };
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url; link.download = fileName; document.body.appendChild(link); link.click(); link.remove();
+    URL.revokeObjectURL(url);
+  },
   listUsers: (keyword = ''): Promise<AdminUser[]> => request(`/admin/users?keyword=${encodeURIComponent(keyword)}`),
   setUserStatus: (id: string, status: 'active' | 'disabled'): Promise<{ success: boolean }> =>
     request(`/admin/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),

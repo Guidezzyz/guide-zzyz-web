@@ -246,6 +246,18 @@ CREATE TABLE IF NOT EXISTS posts (
   category     VARCHAR(50) NOT NULL,
   file_name    VARCHAR(255) NOT NULL,
   file_size    BIGINT NOT NULL,
+  storage_key  VARCHAR(255),
+  mime_type    VARCHAR(150),
   submitted_at TIMESTAMPTZ DEFAULT NOW(),
-  status       VARCHAR(20) DEFAULT 'pending'
+  status       VARCHAR(20) DEFAULT 'pending',
+  reviewed_by  VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at  TIMESTAMPTZ,
+  review_note  TEXT NOT NULL DEFAULT ''
 );
+
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS storage_key VARCHAR(255);
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS mime_type VARCHAR(150);
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS reviewed_by VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS review_note TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS posts_status_submitted_idx ON posts (status, submitted_at DESC);

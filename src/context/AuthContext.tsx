@@ -107,15 +107,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // ── 新增投稿 ─────────────────────────────────────────────────────────────────
   const addPost = useCallback(
-    async (
-      post: Omit<Post, "id" | "userId" | "username" | "submittedAt" | "status">,
-    ): Promise<void> => {
-      if (!user) return;
-      await postsAPI.addPost({
-        category: post.category,
-        fileName: post.fileName,
-        fileSize: post.fileSize,
-      });
+    async (data: { category: string; file: File }, onProgress?: (percent: number) => void): Promise<Post> => {
+      if (!user) throw { message: "请先登录" };
+      return postsAPI.addPost(data, onProgress);
     },
     [user],
   );

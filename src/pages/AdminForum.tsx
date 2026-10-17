@@ -7,6 +7,7 @@ import {
   type AdminAnnouncement,
   type AdminAuditLog,
   type AdminContactMessage,
+  type AdminSubmission,
   type AdminForumComment,
   type AdminForumPost,
   type AdminForumReport,
@@ -15,7 +16,7 @@ import {
   type AnnouncementInput,
 } from "../lib/api";
 
-type Tab = "overview" | "announcements" | "reports" | "forum" | "users" | "cohorts" | "messages" | "admins" | "audit";
+type Tab = "overview" | "announcements" | "submissions" | "reports" | "forum" | "users" | "cohorts" | "messages" | "admins" | "audit";
 
 const EMPTY_ANNOUNCEMENT: AnnouncementInput = {
   title: "", content: "", audience: "all", enrollmentYear: null, status: "draft",
@@ -29,7 +30,7 @@ const REPORT_REASON_LABELS: Record<string, string> = {
 
 export default function AdminForum() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).get("tab") === "submissions" ? "submissions" : "overview");
   const [posts, setPosts] = useState<AdminForumPost[]>([]);
   const [comments, setComments] = useState<Record<string, AdminForumComment[]>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -39,6 +40,8 @@ export default function AdminForum() {
   const [messages, setMessages] = useState<AdminContactMessage[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([]);
+  const [submissions, setSubmissions] = useState<AdminSubmission[]>([]);
+  const [submissionNotes, setSubmissionNotes] = useState<Record<string, string>>({});
   const [announcementForm, setAnnouncementForm] = useState<AnnouncementInput>(EMPTY_ANNOUNCEMENT);
   const [editingAnnouncement, setEditingAnnouncement] = useState<string | null>(null);
   const [adminCurrentPassword, setAdminCurrentPassword] = useState("");
@@ -55,13 +58,14 @@ export default function AdminForum() {
   const loadAll = async () => {
     setError("");
     try {
-      const [nextPosts, nextReports, nextUsers, nextCohorts, nextMessages, nextAudit, nextAnnouncements] = await Promise.all([
+      const [nextPosts, nextReports, nextUsers, nextCohorts, nextMessages, nextAudit, nextAnnouncements, nextSubmissions] = await Promise.all([
         adminForumAPI.listPosts(), adminForumAPI.listReports(), adminForumAPI.listUsers(),
-        adminForumAPI.listCohortRules(), adminForumAPI.listContactMessages(), adminForumAPI.listAuditLogs(), adminForumAPI.listAnnouncements(),
+        adminForumAPI.listCohortRules(), adminForumAPI.listContactMessages(), adminForumAPI.listAuditLogs(), adminForumAPI.listAnnouncements(), adminForumAPI.listSubmissions(),
       ]);
       setPosts(nextPosts); setReports(nextReports); setUsers(nextUsers); setCohorts(nextCohorts);
       setMessages(nextMessages); setAuditLogs(nextAudit);
       setAnnouncements(nextAnnouncements);
+      setSubmissions(nextSubmissions);
     } catch (value) { setError((value as { message?: string }).message ?? "无法加载管理数据"); }
   };
 
@@ -127,6 +131,7 @@ export default function AdminForum() {
 
   const tabs: Array<[Tab, string, number?]> = [
     ["overview", "概览"], ["announcements", "公告管理", announcements.filter((item) => item.status === "published").length],
+    ["submissions", "投稿审核", submissions.filter((item) => item.status === "pending").length],
     ["reports", "举报", reports.filter((item) => item.status === "open").length], ["forum", "论坛内容"],
     ["users", "用户管理", users.length], ["cohorts", "段长规则", cohorts.length],
     ["messages", "用户留言", messages.filter((item) => item.status === "open").length], ["admins", "添加管理员"], ["audit", "审计日志"],
@@ -140,14 +145,17 @@ export default function AdminForum() {
         {error && <div className="mb-5 rounded-xl bg-red-50 p-4 text-red-600">{error}</div>}
         {notice && <div className="mb-5 rounded-xl bg-emerald-50 p-4 text-emerald-700">{notice}</div>}
 
-        {tab === "overview" && <div className="space-y-6"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
+        {tab === "overview" && <div className="space-y-6"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{[
           [users.filter((item) => item.status === "active").length, "有效用户"],
+          [submissions.filter((item) => item.status === "pending").length, "待审核投稿"],
           [reports.filter((item) => item.status === "open").length, "待处理举报"],
           [messages.filter((item) => item.status === "open").length, "待回复留言"],
           [posts.filter((item) => item.status === "published").length, "公开帖子"],
         ].map(([value, label]) => <div key={label} className="rounded-2xl bg-white p-6 shadow-sm"><p className="text-3xl font-extrabold text-[#0067D1]">{value}</p><p className="mt-1 text-sm font-semibold text-slate-500">{label}</p></div>)}</div><div className="grid gap-5 lg:grid-cols-2"><section className="rounded-2xl bg-white p-6 shadow-sm"><h2 className="text-xl font-extrabold">管理员账号</h2><p className="mt-3 text-slate-700">{user.realName} · {user.username}</p><p className="text-sm text-slate-400">{user.email}</p><form onSubmit={(event) => { event.preventDefault(); void run(async () => { await authAPI.changePassword(adminCurrentPassword, adminNewPassword); setAdminCurrentPassword(""); setAdminNewPassword(""); }, "密码修改成功"); }} className="mt-5 space-y-3"><input type="password" required value={adminCurrentPassword} onChange={(event) => setAdminCurrentPassword(event.target.value)} placeholder="当前密码" className="w-full rounded-xl border px-4 py-3" /><input type="password" required minLength={8} value={adminNewPassword} onChange={(event) => setAdminNewPassword(event.target.value)} placeholder="新密码（至少 8 位）" className="w-full rounded-xl border px-4 py-3" /><button className="rounded-xl bg-[#0067D1] px-5 py-2.5 font-bold text-white">修改密码</button></form></section><section className="rounded-2xl bg-white p-6 shadow-sm"><h2 className="text-xl font-extrabold">快捷入口</h2><div className="mt-4 grid grid-cols-2 gap-3">{tabs.filter(([key]) => !["overview", "admins", "audit"].includes(key)).map(([key, label]) => <button key={key} onClick={() => setTab(key)} className="rounded-xl bg-slate-50 p-4 text-left text-sm font-bold text-slate-700 hover:bg-blue-50 hover:text-[#0067D1]">{label}</button>)}</div></section></div><section className="rounded-2xl bg-white p-6 shadow-sm"><h2 className="text-xl font-extrabold">最近管理操作</h2><div className="mt-4 divide-y">{auditLogs.slice(0, 8).map((log) => <div key={log.id} className="flex justify-between gap-4 py-3 text-sm"><span>{log.admin.realName} · {log.action}</span><time className="shrink-0 text-xs text-slate-400">{new Date(log.createdAt).toLocaleString("zh-CN")}</time></div>)}</div></section></div>}
 
         {tab === "announcements" && <div className="grid gap-6 lg:grid-cols-[420px_1fr]"><form onSubmit={saveAnnouncement} className="h-fit space-y-4 rounded-2xl bg-white p-6 shadow-sm"><h2 className="text-xl font-extrabold">{editingAnnouncement ? "编辑公告" : "新建公告"}</h2><input required minLength={2} maxLength={150} value={announcementForm.title} onChange={(event) => setAnnouncementForm({ ...announcementForm, title: event.target.value })} placeholder="公告标题" className="w-full rounded-xl border px-4 py-3" /><textarea required minLength={2} maxLength={20000} rows={7} value={announcementForm.content} onChange={(event) => setAnnouncementForm({ ...announcementForm, content: event.target.value })} placeholder="公告正文" className="w-full rounded-xl border p-4" /><div className="grid grid-cols-2 gap-3"><select value={announcementForm.audience} onChange={(event) => setAnnouncementForm({ ...announcementForm, audience: event.target.value as "all" | "cohort", enrollmentYear: event.target.value === "all" ? null : announcementForm.enrollmentYear })} className="rounded-xl border px-3 py-3"><option value="all">所有用户</option><option value="cohort">指定入学年份</option></select>{announcementForm.audience === "cohort" && <input type="number" required value={announcementForm.enrollmentYear ?? ""} onChange={(event) => setAnnouncementForm({ ...announcementForm, enrollmentYear: Number(event.target.value) })} placeholder="入学年份" className="rounded-xl border px-3 py-3" />}</div><select value={announcementForm.status} onChange={(event) => setAnnouncementForm({ ...announcementForm, status: event.target.value as AnnouncementInput["status"] })} className="w-full rounded-xl border px-3 py-3"><option value="draft">保存草稿</option><option value="published">立即/定时发布</option><option value="withdrawn">撤回</option></select><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={announcementForm.isPinned} onChange={(event) => setAnnouncementForm({ ...announcementForm, isPinned: event.target.checked })} />置顶公告</label><label className="block text-sm text-slate-500">发布时间（可选）<input type="datetime-local" value={announcementForm.publishAt ?? ""} onChange={(event) => setAnnouncementForm({ ...announcementForm, publishAt: event.target.value || null })} className="mt-1 w-full rounded-xl border px-3 py-2" /></label><label className="block text-sm text-slate-500">过期时间（可选）<input type="datetime-local" value={announcementForm.expiresAt ?? ""} onChange={(event) => setAnnouncementForm({ ...announcementForm, expiresAt: event.target.value || null })} className="mt-1 w-full rounded-xl border px-3 py-2" /></label><div className="flex gap-2"><button className="rounded-xl bg-[#0067D1] px-5 py-2.5 font-bold text-white">{editingAnnouncement ? "保存修改" : "创建公告"}</button>{editingAnnouncement && <button type="button" onClick={() => { setEditingAnnouncement(null); setAnnouncementForm(EMPTY_ANNOUNCEMENT); }} className="rounded-xl bg-slate-100 px-4">取消</button>}</div></form><div className="space-y-3">{announcements.length === 0 ? <Empty text="暂无公告" /> : announcements.map((item) => <section key={item.id} className="rounded-2xl bg-white p-5 shadow-sm"><div className="flex flex-wrap justify-between gap-3"><div><div className="flex items-center gap-2"><h3 className="font-bold">{item.isPinned ? "[置顶] " : ""}{item.title}</h3><span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">{item.status}</span></div><p className="mt-1 text-xs text-slate-400">{item.audience === "all" ? "所有用户" : `${item.enrollmentYear} 级`} · 已读 {item.readCount}</p></div><button onClick={() => editAnnouncement(item)} className="text-sm text-[#0067D1]">编辑</button></div><p className="mt-3 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-slate-600">{item.content}</p></section>)}</div></div>}
+
+        {tab === "submissions" && <div className="space-y-4">{submissions.length === 0 ? <Empty text="暂无投稿" /> : submissions.map((item) => <section key={item.id} className={`rounded-2xl border bg-white p-5 shadow-sm ${item.status === "pending" ? "border-amber-200" : "border-slate-100"}`}><div className="flex flex-wrap justify-between gap-4"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-bold">{item.fileName}</h3><span className={`rounded-full px-2 py-1 text-xs font-semibold ${item.status === "pending" ? "bg-amber-50 text-amber-700" : item.status === "approved" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}>{item.status === "pending" ? "待审核" : item.status === "approved" ? "已通过" : "已驳回"}</span></div><p className="mt-2 text-sm text-slate-500">{item.author.realName}（{item.author.nickname}）· {item.author.email} · {item.author.enrollmentYear ? `${item.author.enrollmentYear}级` : "未填写年份"}</p><p className="mt-1 text-xs text-slate-400">分类：{item.category} · {(item.fileSize / 1024 / 1024).toFixed(2)} MB · {new Date(item.submittedAt).toLocaleString("zh-CN")}</p></div><button onClick={() => void run(() => adminForumAPI.downloadSubmission(item.id, item.fileName), "下载已开始")} className="h-fit rounded-xl bg-blue-50 px-4 py-2 text-sm font-bold text-[#0067D1]">下载文件</button></div><textarea rows={3} maxLength={3000} value={submissionNotes[item.id] ?? item.reviewNote} onChange={(event) => setSubmissionNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="填写审核意见（驳回时必填）" className="mt-4 w-full rounded-xl border p-3 text-sm" /><div className="mt-3 flex flex-wrap gap-2"><button onClick={() => void run(async () => { await adminForumAPI.reviewSubmission(item.id, "approved", submissionNotes[item.id] ?? item.reviewNote); setSubmissions(await adminForumAPI.listSubmissions()); }, "投稿已通过")} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white">通过</button><button onClick={() => void run(async () => { await adminForumAPI.reviewSubmission(item.id, "rejected", submissionNotes[item.id] ?? item.reviewNote); setSubmissions(await adminForumAPI.listSubmissions()); }, "投稿已驳回")} className="rounded-lg bg-red-50 px-4 py-2 text-sm font-bold text-red-600">驳回</button>{item.status !== "pending" && <button onClick={() => void run(async () => { await adminForumAPI.reviewSubmission(item.id, "pending", submissionNotes[item.id] ?? item.reviewNote); setSubmissions(await adminForumAPI.listSubmissions()); }, "投稿已重新进入审核")} className="rounded-lg bg-slate-100 px-4 py-2 text-sm">重新审核</button>}</div>{item.reviewer && <p className="mt-3 text-xs text-slate-400">审核人：{item.reviewer.realName}{item.reviewedAt ? ` · ${new Date(item.reviewedAt).toLocaleString("zh-CN")}` : ""}</p>}</section>)}</div>}
 
         {tab === "reports" && <div className="space-y-3">{reports.length === 0 ? <Empty text="暂无举报" /> : reports.map((report) => <section key={report.id} className="rounded-2xl border bg-white p-5 shadow-sm"><div className="flex flex-wrap justify-between gap-4"><div className="min-w-0 flex-1"><div className="flex flex-wrap gap-2 text-sm"><b>{REPORT_REASON_LABELS[report.reason] ?? report.reason}</b><Link to={`/community/${report.postNumber}${report.floor ? `#floor-${report.floor}` : ""}`} className="text-[#0067D1]">#{report.postNumber}{report.floor ? ` · ${report.floor}楼` : ""}</Link><span className="text-slate-400">{report.status}</span></div><p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{report.targetContent}</p>{report.details && <p className="mt-2 rounded-lg bg-slate-50 p-3 text-sm">补充：{report.details}</p>}<p className="mt-3 text-xs text-slate-400">举报人：{report.reporter.realName}（{report.reporter.nickname}） · 作者：{report.author.realName}（{report.author.nickname}）</p></div><div className="flex gap-2 text-sm"><button onClick={() => void run(async () => { await adminForumAPI.setReportStatus(report.id, "resolved"); setReports((current) => current.map((item) => item.id === report.id ? { ...item, status: "resolved" } : item)); })} className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-700">已处理</button><button onClick={() => void run(async () => { await adminForumAPI.setReportStatus(report.id, "dismissed"); setReports((current) => current.map((item) => item.id === report.id ? { ...item, status: "dismissed" } : item)); })} className="rounded-lg bg-slate-100 px-3 py-2">驳回</button></div></div></section>)}</div>}
 

@@ -25,6 +25,8 @@ export interface Post {
   fileSize:    number;
   submittedAt: string;
   status:      "pending" | "approved" | "rejected";
+  reviewedAt:  string | null;
+  reviewNote:  string;
 }
 
 export interface AuthContextType {
@@ -35,7 +37,7 @@ export interface AuthContextType {
   logout:        () => void;
   updateProfile: (data: Partial<Pick<User, "username" | "avatar" | "bio">>) => Promise<{ success: boolean; message: string }>;
   getUserPosts:  () => Promise<Post[]>;
-  addPost:       (post: Omit<Post, "id" | "userId" | "username" | "submittedAt" | "status">) => Promise<void>;
+  addPost:       (data: { category: string; file: File }, onProgress?: (percent: number) => void) => Promise<Post>;
 }
 
 export interface RegisterData {

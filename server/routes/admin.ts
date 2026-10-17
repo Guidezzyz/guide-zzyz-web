@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
+import { existsSync } from 'fs';
 import pool from '../db';
 import { authenticate, requireAdmin, type AuthRequest } from '../middleware/auth';
 import { hashDirectorName, normalizeEmail } from '../security/verification';
 import { createNotification } from '../services/notifications';
+import { resolveSubmissionPath } from '../services/submission-storage';
 
 const router = Router();
 router.use(authenticate, requireAdmin);
@@ -392,6 +394,101 @@ router.patch('/announcements/:id', async (req: AuthRequest, res) => {
   } catch (error) {
     console.error('update announcement error:', error);
     return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.get('/submissions', async (_req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT post.id, post.category, post.file_name, post.file_size, post.mime_type,
+              post.submitted_at, post.status, post.reviewed_at, post.review_note,
+              author.id AS author_id, author.nickname, author.real_name, author.email, author.enrollment_year,
+              reviewer.nickname AS reviewer_nickname, reviewer.real_name AS reviewer_real_name
+       FROM posts post
+       JOIN users author ON author.id = post.user_id
+       LEFT JOIN users reviewer ON reviewer.id = post.reviewed_by
+       ORDER BY CASE WHEN post.status = 'pending' THEN 0 ELSE 1 END, post.submitted_at DESC`,
+    );
+    return res.json(rows.map((row) => ({
+      id: row.id,
+      category: row.category,
+      fileName: row.file_name,
+      fileSize: Number(row.file_size),
+      mimeType: row.mime_type,
+      submittedAt: row.submitted_at,
+      status: row.status,
+      reviewedAt: row.reviewed_at,
+      reviewNote: row.review_note,
+      author: {
+        id: row.author_id,
+        nickname: row.nickname,
+        realName: row.real_name,
+        email: row.email,
+        enrollmentYear: row.enrollment_year,
+      },
+      reviewer: row.reviewer_real_name ? {
+        nickname: row.reviewer_nickname,
+        realName: row.reviewer_real_name,
+      } : null,
+    })));
+  } catch (error) {
+    console.error('list submissions error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.get('/submissions/:id/file', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT file_name, storage_key FROM posts WHERE id = $1`,
+      [req.params.id],
+    );
+    if (rows.length === 0) return res.status(404).json({ message: '投稿不存在' });
+    const filePath = resolveSubmissionPath(rows[0].storage_key ?? '');
+    if (!filePath || !existsSync(filePath)) return res.status(404).json({ message: '投稿文件不存在，可能是旧投稿记录' });
+    return res.download(filePath, rows[0].file_name);
+  } catch (error) {
+    console.error('download submission error:', error);
+    return res.status(500).json({ message: '文件下载失败' });
+  }
+});
+
+router.patch('/submissions/:id/status', async (req: AuthRequest, res) => {
+  const status = String(req.body?.status ?? '');
+  const reviewNote = String(req.body?.reviewNote ?? '').trim();
+  if (!['pending', 'approved', 'rejected'].includes(status)) return res.status(400).json({ message: '审核状态无效' });
+  if (reviewNote.length > 3000) return res.status(400).json({ message: '审核意见不能超过 3000 字' });
+  if (status === 'rejected' && !reviewNote) return res.status(400).json({ message: '驳回投稿时请填写审核意见' });
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE posts
+       SET status = $1, review_note = $2,
+           reviewed_by = CASE WHEN $1 = 'pending' THEN NULL ELSE $3 END,
+           reviewed_at = CASE WHEN $1 = 'pending' THEN NULL ELSE NOW() END
+       WHERE id = $4
+       RETURNING id, user_id, file_name, reviewed_at`,
+      [status, reviewNote, req.userId, req.params.id],
+    );
+    if (rows.length === 0) return res.status(404).json({ message: '投稿不存在' });
+    await audit(req.userId!, 'review_submission', 'submission', rows[0].id, { status, reviewNote });
+    await createNotification(pool, {
+      recipientId: rows[0].user_id,
+      actorId: req.userId,
+      type: 'submission_reviewed',
+      title: status === 'approved' ? '你的投稿已通过审核' : status === 'rejected' ? '你的投稿未通过审核' : '你的投稿已重新进入审核',
+      body: reviewNote || `${rows[0].file_name} 的审核状态已更新。`,
+      targetPath: '/profile',
+      sourceKey: `submission-review:${rows[0].id}:${status}:${Date.now()}`,
+      metadata: { submissionId: rows[0].id, status },
+    });
+    return res.json({ success: true, status, reviewedAt: rows[0].reviewed_at, reviewNote });
+  } catch (error) {
+    console.error('review submission error:', error);
+    return res.status(500).json({
+      message: '投稿审核失败',
+      ...(process.env.NODE_ENV !== 'production' ? { detail: error instanceof Error ? error.message : String(error) } : {}),
+    });
   }
 });
 

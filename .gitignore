@@ -6,3 +6,4 @@ build/
 local/
 .codewhale/
 tmp
+uploads/
