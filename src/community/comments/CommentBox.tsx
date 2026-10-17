@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { forumAPI, type ForumComment } from "../../lib/api";
 import AuthorAvatar from "../AuthorAvatar";
+import ContentActions from "../ContentActions";
 
 export default function CommentBox({ postNumber }: { postNumber: string }) {
   const { isLoggedIn } = useAuth();
@@ -73,21 +74,29 @@ export default function CommentBox({ postNumber }: { postNumber: string }) {
 
   return (
     <section>
-      <h2 className="text-2xl font-bold text-slate-900">回复 <span className="text-base font-normal text-slate-400">{comments.length} 层</span></h2>
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-extrabold text-slate-900">全部回复</h2>
+          <p className="mt-1 text-sm text-slate-400">共 {comments.length} 楼，已删除楼层仍会保留</p>
+        </div>
+      </div>
       {error && <div className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
       {loading && <div className="py-10 text-center text-slate-400">加载回复中...</div>}
       {!loading && comments.length === 0 && <div className="py-10 text-center text-slate-400">还没有回复，来坐第一楼吧</div>}
 
       <div className="mt-5 divide-y divide-slate-100 border-y border-slate-100">
         {comments.map((comment) => (
-          <div key={comment.id} id={`floor-${comment.floor}`} className="py-5">
+          <div key={comment.id} id={`floor-${comment.floor}`} className="scroll-mt-28 py-6">
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <AuthorAvatar avatar={comment.authorAvatar} anonymous={comment.isAnonymous} label={comment.authorLabel} size="sm" />
-              <span className="font-mono font-bold text-slate-500">{comment.floor}楼</span>
-              <span className={`font-bold ${comment.isAnonymous ? "text-emerald-700" : "text-slate-700"}`}>{comment.authorLabel}</span>
+              <span className="rounded-md bg-slate-100 px-2 py-1 font-mono text-xs font-bold text-slate-600">{comment.floor} 楼</span>
+              <span className={`font-bold ${comment.isAnonymous ? "text-emerald-700" : "text-slate-700"}`}>
+                {comment.isAnonymous ? `匿名 ID ${comment.authorAvatar}` : comment.authorLabel}
+              </span>
               {comment.isOriginalPoster && <span className="rounded bg-blue-50 px-1.5 py-0.5 text-xs text-[#0067D1]">楼主</span>}
-              {comment.parentFloor && <a href={`#floor-${comment.parentFloor}`} className="text-slate-400">回复 {comment.parentFloor}楼</a>}
-              <time className="text-xs text-slate-400">{new Date(comment.createdAt).toLocaleString("zh-CN")}</time>
+              {comment.parentFloor && <a href={`#floor-${comment.parentFloor}`} className="rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-[#0067D1]">回复 {comment.parentFloor} 楼</a>}
+              <time className="ml-auto text-xs text-slate-400">{new Date(comment.createdAt).toLocaleString("zh-CN")}</time>
+              {!comment.deleted && <ContentActions targetType="comment" targetId={comment.id} canDelete={comment.canEdit} onDelete={() => remove(comment)} compact />}
             </div>
 
             {editing?.id === comment.id ? (
@@ -99,16 +108,15 @@ export default function CommentBox({ postNumber }: { postNumber: string }) {
                 </div>
               </div>
             ) : (
-              <p className={`mt-3 whitespace-pre-wrap leading-7 ${comment.deleted ? "italic text-slate-400" : "text-slate-700"}`}>
+              <p className={`ml-11 mt-3 whitespace-pre-wrap break-words leading-7 ${comment.deleted ? "italic text-slate-400" : "text-slate-700"}`}>
                 {comment.deleted ? "该回复已删除" : comment.content}
               </p>
             )}
 
             {!comment.deleted && (
-              <div className="mt-3 flex gap-3 text-xs">
+              <div className="ml-11 mt-3 flex gap-3 text-xs">
                 <button onClick={() => { setReplyTo(comment); setInput(""); }} className="text-[#0067D1]">回复</button>
                 {comment.canEdit && <button onClick={() => { setEditing(comment); setEditContent(comment.content ?? ""); }} className="text-slate-500">编辑</button>}
-                {comment.canEdit && <button onClick={() => remove(comment)} className="text-red-500">删除</button>}
               </div>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Eye, EyeOff, User, Mail, Lock, GraduationCap, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
@@ -25,6 +25,10 @@ export default function AuthModal({ isOpen, onClose, defaultTab = "login" }: Aut
 
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+  const [forgotPassword, setForgotPassword] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
 
   const [registerStep, setRegisterStep] = useState<1 | 2>(1);
   const [regEmail, setRegEmail] = useState("");
@@ -37,11 +41,19 @@ export default function AuthModal({ isOpen, onClose, defaultTab = "login" }: Aut
   const [regGender, setRegGender] = useState<Gender>("undisclosed");
   const [regPassword, setRegPassword] = useState("");
 
+  useEffect(() => {
+    if (isOpen) setTab(defaultTab);
+  }, [isOpen, defaultTab]);
+
   const resetForm = () => {
     setError("");
     setMessage("");
     setLoginEmail("");
     setLoginPassword("");
+    setForgotPassword(false);
+    setResetEmail("");
+    setResetCode("");
+    setResetPassword("");
     setRegisterStep(1);
     setRegEmail("");
     setEmailCode("");
@@ -79,6 +91,30 @@ export default function AuthModal({ isOpen, onClose, defaultTab = "login" }: Aut
     const result = await login(loginEmail.trim(), loginPassword);
     setLoading(false);
     result.success ? handleClose() : setError(result.message);
+  };
+
+  const handleSendResetCode = async () => {
+    setError(""); setMessage(""); setLoading(true);
+    try {
+      const result = await authAPI.sendPasswordResetCode(resetEmail.trim());
+      setMessage(result.message);
+    } catch (value) {
+      setError(getErrorMessage(value, "验证码发送失败"));
+    } finally { setLoading(false); }
+  };
+
+  const handleResetPassword = async (event: React.FormEvent) => {
+    event.preventDefault(); setError(""); setMessage("");
+    if (!/^\d{6}$/.test(resetCode) || resetPassword.length < 8) return setError("请输入 6 位验证码和至少 8 位新密码");
+    setLoading(true);
+    try {
+      const result = await authAPI.resetPassword(resetEmail.trim(), resetCode, resetPassword);
+      setMessage(result.message);
+      setForgotPassword(false);
+      setLoginEmail(resetEmail.trim());
+    } catch (value) {
+      setError(getErrorMessage(value, "密码重置失败"));
+    } finally { setLoading(false); }
   };
 
   const handleSendCode = async () => {
@@ -184,12 +220,28 @@ export default function AuthModal({ isOpen, onClose, defaultTab = "login" }: Aut
               ))}
             </div>
 
-            {tab === "login" && (
+            {tab === "login" && !forgotPassword && (
               <motion.form initial={{ opacity: 0 }} animate={{ opacity: 1 }} onSubmit={handleLogin} className="flex flex-col gap-4">
                 <Field icon={<Mail />} type="email" placeholder="邮箱地址" value={loginEmail} onChange={setLoginEmail} />
                 <PasswordField value={loginPassword} onChange={setLoginPassword} show={showPassword} toggle={() => setShowPassword(!showPassword)} />
                 {statusMessages}
                 <SubmitButton loading={loading} label="登录" loadingLabel="登录中..." />
+                <button type="button" onClick={() => { setForgotPassword(true); setResetEmail(loginEmail); setError(""); setMessage(""); }} className="text-sm text-[#0067D1]">忘记密码？</button>
+              </motion.form>
+            )}
+
+            {tab === "login" && forgotPassword && (
+              <motion.form initial={{ opacity: 0 }} animate={{ opacity: 1 }} onSubmit={handleResetPassword} className="flex flex-col gap-4">
+                <div className="text-center"><p className="font-bold text-slate-800">重置密码</p><p className="mt-1 text-xs text-slate-500">验证码将发送到注册邮箱</p></div>
+                <Field icon={<Mail />} type="email" placeholder="注册邮箱" value={resetEmail} onChange={setResetEmail} />
+                <div className="flex gap-2">
+                  <Field icon={<ShieldCheck />} placeholder="6 位验证码" value={resetCode} onChange={setResetCode} maxLength={6} />
+                  <button type="button" disabled={loading || !resetEmail.trim()} onClick={handleSendResetCode} className="shrink-0 rounded-xl bg-slate-100 px-4 text-sm font-bold text-[#0067D1] disabled:text-slate-400">发送验证码</button>
+                </div>
+                <PasswordField value={resetPassword} onChange={setResetPassword} show={showPassword} toggle={() => setShowPassword(!showPassword)} placeholder="新密码（至少 8 位）" />
+                {statusMessages}
+                <SubmitButton loading={loading} label="重置密码" loadingLabel="提交中..." />
+                <button type="button" onClick={() => { setForgotPassword(false); setError(""); setMessage(""); }} className="text-sm text-slate-500">返回登录</button>
               </motion.form>
             )}
 

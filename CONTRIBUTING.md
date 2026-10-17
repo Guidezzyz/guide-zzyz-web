@@ -38,7 +38,7 @@
 - **构建工具**: Vite 6(插件: @vitejs/plugin-react-swc)
 - **前端框架**: React 19 + react-router v7
 - **样式方案**: Tailwind CSS v4 + shadcn/ui(基于 Radix UI 的通用组件，位于 `src/components/ui/`)
-- **其他主要依赖**: motion(动画)、react-markdown(Markdown 渲染)、lucide-react(图标)
+- **其他主要依赖**: motion（动画）、lucide-react（图标）
 - **常用命令**: `npm run dev` 本地开发(默认端口 3000)、`npm run build` 打包到 `build/`
 
 ### 二、 根目录结构

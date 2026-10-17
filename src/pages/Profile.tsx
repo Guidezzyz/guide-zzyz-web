@@ -1,33 +1,34 @@
-import { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { useNavigate } from "react-router";
-import { useIsMobile } from "../components/ui/use-mobile";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Navigate, useNavigate } from "react-router";
 import {
-  User,
-  Mail,
-  GraduationCap,
-  FileText,
-  Edit3,
-  LogOut,
+  Bookmark,
   Camera,
   Check,
-  X,
-  Clock,
   CheckCircle,
-  XCircle,
   ChevronRight,
+  Clock,
+  Edit3,
+  FileText,
+  GraduationCap,
+  Heart,
   LayoutDashboard,
+  Lock,
+  LogOut,
+  Mail,
+  MessageCircle,
+  MessagesSquare,
+  Send,
+  ShieldCheck,
+  User,
+  X,
+  XCircle,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { authAPI, profileAPI, type ForumPostSummary, type ProfileActivity, type ProfileOverview } from "../lib/api";
 import type { Post } from "../types/auth";
 
-const GRADE_OPTIONS = [
-  "初一", "初二", "初三",
-  "高一", "高二", "高三",
-  "大一", "大二", "大三", "大四",
-  "研一", "研二", "研三",
-  "已毕业",
-];
+type Tab = "info" | "submissions" | "forum" | "bookmarks" | "contact" | "activity" | "security";
 
 const CATEGORY_LABELS: Record<string, string> = {
   study: "学习经验",
@@ -38,42 +39,73 @@ const CATEGORY_LABELS: Record<string, string> = {
   other: "其他",
 };
 
+const EMPTY_OVERVIEW: ProfileOverview = {
+  stats: { submissionCount: 0, forumPostCount: 0, bookmarkCount: 0, likesReceived: 0 },
+  forumPosts: [],
+  bookmarks: [],
+};
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+}
+
 function StatusBadge({ status }: { status: Post["status"] }) {
-  if (status === "pending") {
-    return (
-      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-600">
-        <Clock className="w-3 h-3" /> 审核中
-      </span>
-    );
-  }
-  if (status === "approved") {
-    return (
-      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-green-50 text-green-600">
-        <CheckCircle className="w-3 h-3" /> 已通过
-      </span>
-    );
+  const styles = {
+    pending: [Clock, "审核中", "bg-amber-50 text-amber-600"],
+    approved: [CheckCircle, "已通过", "bg-green-50 text-green-600"],
+    rejected: [XCircle, "已拒绝", "bg-red-50 text-red-500"],
+  } as const;
+  const [Icon, label, className] = styles[status];
+  return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${className}`}><Icon className="h-3 w-3" />{label}</span>;
+}
+
+function ForumCards({ items, empty, onOpen }: { items: ForumPostSummary[]; empty: string; onOpen: (number: string) => void }) {
+  if (items.length === 0) {
+    return <div className="py-16 text-center text-slate-500"><MessagesSquare className="mx-auto mb-3 h-12 w-12 text-slate-300" /><p>{empty}</p></div>;
   }
   return (
-    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-500">
-      <XCircle className="w-3 h-3" /> 已拒绝
-    </span>
+    <div className="space-y-3">
+      {items.map((post) => (
+        <button key={post.number} onClick={() => onOpen(post.number)} className="block w-full rounded-2xl border border-slate-100 bg-slate-50 p-5 text-left transition hover:border-blue-200 hover:bg-blue-50/50 hover:shadow-sm">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {post.tags.map((tag) => <span key={tag} className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#0067D1]">{tag}</span>)}
+            <span className="ml-auto text-xs text-slate-400">#{post.number}</span>
+          </div>
+          <h3 className="font-bold text-slate-900">{post.title}</h3>
+          <p className="mt-1 line-clamp-2 whitespace-pre-line text-sm leading-6 text-slate-500">{post.content}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-400">
+            <span>{formatDate(post.createdAt)}</span>
+            <span className="inline-flex items-center gap-1"><Heart className="h-3.5 w-3.5" />{post.likeCount}</span>
+            <span className="inline-flex items-center gap-1"><Bookmark className="h-3.5 w-3.5" />{post.bookmarkCount}</span>
+            <span className="inline-flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5" />{post.floorCount}</span>
+          </div>
+        </button>
+      ))}
+    </div>
   );
 }
 
 export default function Profile() {
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
   const { user, isLoggedIn, logout, updateProfile, getUserPosts } = useAuth();
-
-  const [activeTab, setActiveTab] = useState<"info" | "posts">("info");
+  const [activeTab, setActiveTab] = useState<Tab>("info");
   const [editing, setEditing] = useState(false);
   const [editUsername, setEditUsername] = useState("");
-  const [editGrade, setEditGrade] = useState("");
   const [editBio, setEditBio] = useState("");
-  const [saveError, setSaveError] = useState("");
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
   const [posts, setPosts] = useState<Post[]>([]);
-
+  const [overview, setOverview] = useState<ProfileOverview>(EMPTY_OVERVIEW);
+  const [loadingOverview, setLoadingOverview] = useState(true);
+  const [contactSubject, setContactSubject] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const [contactStatus, setContactStatus] = useState("");
+  const [sending, setSending] = useState(false);
+  const [activity, setActivity] = useState<ProfileActivity>({ messages: [], reports: [] });
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [securityMessage, setSecurityMessage] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -81,487 +113,151 @@ export default function Profile() {
   }, [isLoggedIn, navigate]);
 
   useEffect(() => {
-    if (user) {
-      getUserPosts().then(setPosts);
-    }
+    if (!user) return;
+    void getUserPosts().then(setPosts);
+    setLoadingOverview(true);
+    void profileAPI.overview().then(setOverview).catch(() => setOverview(EMPTY_OVERVIEW)).finally(() => setLoadingOverview(false));
+    void profileAPI.activity().then(setActivity).catch(() => setActivity({ messages: [], reports: [] }));
   }, [user, getUserPosts]);
 
   if (!user) return null;
+  if (user.role === "admin") return <Navigate to="/admin" replace />;
+  const academicLabel = user.enrollmentYear ? `${user.enrollmentYear} 级 · ${user.grade}` : "未设置入学年份";
 
   const startEditing = () => {
     setEditUsername(user.username);
-    setEditGrade(user.grade);
     setEditBio(user.bio);
-    setSaveError("");
-    setSaveSuccess(false);
+    setSaveMessage("");
     setEditing(true);
   };
 
-  const cancelEditing = () => {
-    setEditing(false);
-    setSaveError("");
-  };
-
   const saveProfile = async () => {
-    setSaveError("");
-    const result = await updateProfile({ username: editUsername, grade: editGrade, bio: editBio });
-    if (result.success) {
-      setSaveSuccess(true);
-      setEditing(false);
-      setTimeout(() => setSaveSuccess(false), 2500);
-    } else {
-      setSaveError(result.message);
-    }
+    const result = await updateProfile({ username: editUsername, bio: editBio });
+    setSaveMessage(result.message);
+    if (result.success) setEditing(false);
   };
 
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const changeAvatar = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) { alert("请选择图片文件"); return; }
-    if (file.size > 2 * 1024 * 1024) { alert("图片大小不能超过 2MB"); return; }
+    if (!file.type.startsWith("image/") || file.size > 2 * 1024 * 1024) {
+      setSaveMessage("请选择不超过 2 MB 的图片");
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = (ev) => updateProfile({ avatar: ev.target?.result as string });
+    reader.onload = () => void updateProfile({ avatar: String(reader.result) });
     reader.readAsDataURL(file);
   };
 
-  const handleLogout = () => { logout(); navigate("/"); };
-
-  const formatDate = (iso: string) => {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const sendContact = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSending(true);
+    setContactStatus("");
+    try {
+      const result = await profileAPI.contactAdmin(contactSubject, contactMessage);
+      setContactStatus(result.message);
+      setContactSubject("");
+      setContactMessage("");
+      void profileAPI.activity().then(setActivity);
+    } catch (error) {
+      setContactStatus((error as { message?: string }).message ?? "提交失败，请稍后再试");
+    } finally {
+      setSending(false);
+    }
   };
 
-  const sideNavItems = [
-    { key: "info" as const, label: "个人资料", icon: LayoutDashboard },
-    { key: "posts" as const, label: "我的投稿", icon: FileText },
+  const changePassword = async (event: React.FormEvent) => {
+    event.preventDefault(); setSecurityMessage("");
+    if (newPassword.length < 8 || newPassword !== confirmPassword) return setSecurityMessage("新密码至少 8 位，且两次输入必须一致");
+    try {
+      const result = await authAPI.changePassword(currentPassword, newPassword);
+      setSecurityMessage(result.message); setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+    } catch (error) { setSecurityMessage((error as { message?: string }).message ?? "修改失败"); }
+  };
+
+  const deleteAccount = async () => {
+    if (!deletePassword || !window.confirm("账号注销后将无法登录，已发布内容会保留。确定继续吗？")) return;
+    try {
+      await authAPI.deleteAccount(deletePassword);
+      logout(); navigate("/");
+    } catch (error) { setSecurityMessage((error as { message?: string }).message ?? "注销失败"); }
+  };
+
+  const navItems: Array<{ key: Tab; label: string; icon: typeof User; count?: number }> = [
+    { key: "info", label: "个人资料", icon: LayoutDashboard },
+    { key: "submissions", label: "我的投稿", icon: FileText, count: posts.length },
+    { key: "forum", label: "我的论坛帖子", icon: MessagesSquare, count: overview.forumPosts.length },
+    { key: "bookmarks", label: "我的收藏", icon: Bookmark, count: overview.bookmarks.length },
+    { key: "contact", label: "联系管理员", icon: MessageCircle },
+    { key: "activity", label: "处理进度", icon: ShieldCheck, count: activity.messages.length + activity.reports.length },
+    { key: "security", label: "账号安全", icon: Lock },
   ];
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5]" style={{ paddingTop: "88px", paddingBottom: "60px" }}>
-      <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "32px 24px 0" }}>
-
-        {/* ── Page title row ── */}
-        <div style={{ marginBottom: "28px" }}>
-          <h1 className="text-3xl font-extrabold text-black">个人中心</h1>
-          <p className="text-base text-[#707070]" style={{ marginTop: "6px" }}>
-            管理你的账号信息与投稿记录
-          </p>
-        </div>
-
-        {/* ── Two-column layout ── */}
-        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "300px 1fr", gap: "24px", alignItems: "start" }}>
-
-          {/* ════ LEFT SIDEBAR ════ */}
-          <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-
-            {/* Profile card */}
-            <motion.div
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.4 }}
-              className="bg-white rounded-3xl shadow-md overflow-hidden"
-            >
-              {/* Mini banner */}
-              <div
-                style={{
-                  height: "80px",
-                  background: "linear-gradient(135deg, #0067D1 0%, #0052a8 60%, #003c8f 100%)",
-                }}
-              />
-
-              <div style={{ padding: "0 24px 24px" }}>
-                {/* Avatar */}
-                <div style={{ marginTop: "-40px", marginBottom: "14px" }}>
-                  <div className="relative group" style={{ width: "fit-content" }}>
-                    <div
-                      className="w-20 h-20 rounded-full border-4 border-white shadow-lg overflow-hidden bg-gradient-to-br from-blue-400 to-cyan-500 flex items-center justify-center cursor-pointer"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {user.avatar
-                        ? <img src={user.avatar} alt="avatar" className="w-full h-full object-cover" />
-                        : <User className="w-9 h-9 text-white" />}
-                    </div>
-                    <div
-                      className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <Camera className="w-5 h-5 text-white" />
-                    </div>
-                    <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
+    <div className="min-h-screen bg-[#F5F5F5] pb-16 pt-28">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mb-7"><h1 className="text-3xl font-extrabold text-slate-950">个人中心</h1><p className="mt-1 text-slate-500">管理账号资料、投稿和论坛内容</p></div>
+        <div className="grid items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <aside className="space-y-4">
+            <div className="overflow-hidden rounded-3xl bg-white shadow-sm">
+              <div className="h-20 bg-gradient-to-br from-[#0067D1] to-[#003c8f]" />
+              <div className="px-6 pb-6">
+                <div className="group relative -mt-10 mb-3 h-20 w-20 cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+                  <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border-4 border-white bg-blue-400 shadow-lg">
+                    {user.avatar ? <img src={user.avatar} alt="头像" className="h-full w-full object-cover" /> : <User className="h-9 w-9 text-white" />}
                   </div>
+                  <div className="absolute inset-1 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition group-hover:opacity-100"><Camera className="h-5 w-5 text-white" /></div>
+                  <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={changeAvatar} />
                 </div>
-
-                {/* Name & meta */}
-                <h2 className="text-xl font-extrabold text-black" style={{ marginBottom: "6px" }}>
-                  {user.username}
-                </h2>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
-                  <span className="inline-flex items-center gap-1.5 text-sm text-[#707070]">
-                    <Mail className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className="truncate">{user.email}</span>
-                  </span>
-                  {user.grade && (
-                    <span className="inline-flex items-center gap-1.5 text-sm text-[#707070]">
-                      <GraduationCap className="w-3.5 h-3.5 flex-shrink-0" />
-                      {user.grade}
-                    </span>
-                  )}
-                  <span className="text-xs text-[#A8A8A8]" style={{ marginTop: "2px" }}>
-                    注册于 {formatDate(user.createdAt)}
-                  </span>
-                </div>
-
-                {user.bio && (
-                  <p className="text-sm text-[#48556a]" style={{ marginTop: "12px", lineHeight: 1.6 }}>
-                    {user.bio}
-                  </p>
-                )}
-
-                {/* Stats row */}
-                <div
-                  className="border-t border-slate-100"
-                  style={{ marginTop: "16px", paddingTop: "16px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}
-                >
-                  <div className="text-center bg-[#F5F5F5] rounded-2xl" style={{ padding: "10px 8px" }}>
-                    <p className="text-2xl font-extrabold text-[#0067D1]">{posts.length}</p>
-                    <p className="text-xs text-[#707070] font-semibold">投稿数</p>
-                  </div>
-                  <div className="text-center bg-[#F5F5F5] rounded-2xl" style={{ padding: "10px 8px" }}>
-                    <p className="text-2xl font-extrabold text-green-500">
-                      {posts.filter((p) => p.status === "approved").length}
-                    </p>
-                    <p className="text-xs text-[#707070] font-semibold">已通过</p>
-                  </div>
+                <h2 className="text-xl font-extrabold">{user.username}</h2>
+                <p className="mt-1 flex items-center gap-1.5 truncate text-sm text-slate-500"><Mail className="h-3.5 w-3.5" />{user.email}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500"><GraduationCap className="h-3.5 w-3.5" />{academicLabel}</p>
+                {user.bio && <p className="mt-3 text-sm leading-6 text-slate-600">{user.bio}</p>}
+                <div className="mt-5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
+                  {[
+                    [overview.stats.submissionCount + overview.stats.forumPostCount, "发布"],
+                    [overview.stats.likesReceived, "获赞"],
+                    [overview.stats.bookmarkCount, "收藏"],
+                    [overview.stats.forumPostCount, "论坛帖"],
+                  ].map(([value, label]) => <div key={label} className="rounded-xl bg-slate-50 p-2 text-center"><p className="text-xl font-extrabold text-[#0067D1]">{loadingOverview ? "–" : value}</p><p className="text-xs font-semibold text-slate-500">{label}</p></div>)}
                 </div>
               </div>
-            </motion.div>
+            </div>
+            <nav className="rounded-3xl bg-white p-2 shadow-sm">
+              {navItems.map(({ key, label, icon: Icon, count }) => <button key={key} onClick={() => setActiveTab(key)} className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-semibold transition ${activeTab === key ? "bg-[#0067D1] text-white" : "text-slate-600 hover:bg-slate-50"}`}><Icon className="h-5 w-5" />{label}{count !== undefined && <span className={`ml-auto rounded-full px-2 py-0.5 text-xs ${activeTab === key ? "bg-white/20" : "bg-blue-50 text-[#0067D1]"}`}>{count}</span>}</button>)}
+              <div className="my-1 h-px bg-slate-100" />
+              <button onClick={() => { logout(); navigate("/"); }} className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 font-semibold text-slate-500 transition hover:bg-red-50 hover:text-red-500"><LogOut className="h-5 w-5" />退出登录</button>
+            </nav>
+          </aside>
 
-            {/* Navigation menu */}
-            <motion.div
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.4, delay: 0.08 }}
-              className="bg-white rounded-3xl shadow-md overflow-hidden"
-              style={{ padding: "8px" }}
-            >
-              {sideNavItems.map(({ key, label, icon: Icon }) => (
-                <button
-                  key={key}
-                  onClick={() => setActiveTab(key)}
-                  className="w-full flex items-center gap-3 rounded-2xl text-base font-semibold transition-all"
-                  style={{
-                    padding: "13px 16px",
-                    background: activeTab === key ? "linear-gradient(135deg, #0067D1 0%, #0052a8 100%)" : "transparent",
-                    color: activeTab === key ? "#fff" : "#48556a",
-                  }}
-                >
-                  <Icon
-                    className="w-5 h-5 flex-shrink-0"
-                    style={{ color: activeTab === key ? "#fff" : "#0067D1" }}
-                  />
-                  {label}
-                  {key === "posts" && (
-                    <span
-                      className="ml-auto text-xs font-bold rounded-full px-2 py-0.5"
-                      style={{
-                        background: activeTab === key ? "rgba(255,255,255,0.25)" : "#e8f0fe",
-                        color: activeTab === key ? "#fff" : "#0067D1",
-                      }}
-                    >
-                      {posts.length}
-                    </span>
-                  )}
-                </button>
-              ))}
+          <main className="min-h-[540px] rounded-3xl bg-white p-6 shadow-sm sm:p-9">
+            {activeTab === "info" && <section>
+              <div className="mb-7 flex items-center justify-between"><div><h2 className="text-2xl font-extrabold">个人资料</h2><p className="mt-1 text-sm text-slate-500">入学年份一经注册确认，不可自行修改</p></div>{!editing && <button onClick={startEditing} className="flex items-center gap-2 rounded-xl bg-[#0067D1] px-5 py-2.5 text-sm font-bold text-white"><Edit3 className="h-4 w-4" />编辑资料</button>}</div>
+              <AnimatePresence mode="wait">
+                {editing ? <motion.div key="edit" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-5">
+                  <label className="block"><span className="mb-2 block text-sm font-bold">昵称</span><input value={editUsername} onChange={(event) => setEditUsername(event.target.value)} maxLength={100} className="w-full rounded-xl border-2 border-slate-200 px-4 py-3 outline-none focus:border-[#0067D1]" /></label>
+                  <div><span className="mb-2 block text-sm font-bold">入学年份与当前年级</span><div className="rounded-xl border-2 border-slate-100 bg-slate-50 px-4 py-3 text-slate-600">{academicLabel}<p className="mt-1 text-xs text-slate-400">每年 9 月系统自动更新年级，无需手动修改。</p></div></div>
+                  <label className="block"><span className="mb-2 block text-sm font-bold">个人简介</span><textarea value={editBio} onChange={(event) => setEditBio(event.target.value.slice(0, 200))} rows={5} className="w-full resize-none rounded-xl border-2 border-slate-200 px-4 py-3 outline-none focus:border-[#0067D1]" /><span className="block text-right text-xs text-slate-400">{editBio.length}/200</span></label>
+                  {saveMessage && <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">{saveMessage}</p>}
+                  <div className="flex gap-3"><button onClick={() => void saveProfile()} className="flex items-center gap-2 rounded-xl bg-[#0067D1] px-6 py-3 font-bold text-white"><Check className="h-5 w-5" />保存</button><button onClick={() => setEditing(false)} className="flex items-center gap-2 rounded-xl bg-slate-100 px-6 py-3 font-bold text-slate-600"><X className="h-5 w-5" />取消</button></div>
+                </motion.div> : <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid gap-4 sm:grid-cols-2">
+                  {[[User, "昵称", user.username], [GraduationCap, "入学年份 / 年级", academicLabel], [Mail, "邮箱", user.email]].map(([Icon, label, value]) => { const ItemIcon = Icon as typeof User; return <div key={String(label)} className="flex items-center gap-4 rounded-2xl bg-slate-50 p-5"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#0067D1]"><ItemIcon className="h-5 w-5" /></span><div className="min-w-0"><p className="text-xs font-semibold text-slate-400">{String(label)}</p><p className="truncate font-medium">{String(value)}</p></div></div>; })}
+                  <div className="rounded-2xl bg-slate-50 p-5 sm:col-span-2"><p className="mb-2 text-xs font-semibold text-slate-400">个人简介</p><p className="leading-7 text-slate-600">{user.bio || "暂无简介"}</p></div>
+                </motion.div>}
+              </AnimatePresence>
+            </section>}
 
-              {/* Divider */}
-              <div className="h-px bg-slate-100" style={{ margin: "6px 8px" }} />
+            {activeTab === "submissions" && <section><div className="mb-7 flex items-center justify-between"><div><h2 className="text-2xl font-extrabold">我的投稿</h2><p className="mt-1 text-sm text-slate-500">共 {posts.length} 条投稿记录</p></div><button onClick={() => navigate("/submit")} className="flex items-center gap-1 rounded-xl bg-[#0067D1] px-5 py-2.5 text-sm font-bold text-white">去投稿<ChevronRight className="h-4 w-4" /></button></div>{posts.length === 0 ? <div className="py-16 text-center text-slate-500">还没有投稿记录</div> : <div className="space-y-3">{posts.map((post) => <div key={post.id} className="flex items-center gap-4 rounded-2xl bg-slate-50 p-4"><FileText className="h-7 w-7 text-[#0067D1]" /><div className="min-w-0 flex-1"><p className="truncate font-bold">{post.fileName}</p><p className="mt-1 text-xs text-slate-400">{CATEGORY_LABELS[post.category] || post.category} · {formatDate(post.submittedAt)}</p></div><StatusBadge status={post.status} /></div>)}</div>}</section>}
 
-              {/* Logout */}
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center gap-3 rounded-2xl text-base font-semibold text-[#707070] hover:bg-red-50 hover:text-red-500 transition-all"
-                style={{ padding: "13px 16px" }}
-              >
-                <LogOut className="w-5 h-5 flex-shrink-0" />
-                退出登录
-              </button>
-            </motion.div>
-          </div>
+            {activeTab === "forum" && <section><div className="mb-7"><h2 className="text-2xl font-extrabold">我的论坛帖子</h2><p className="mt-1 text-sm text-slate-500">你发布且仍公开的帖子</p></div><ForumCards items={overview.forumPosts} empty="还没有发布论坛帖子" onOpen={(number) => navigate(`/community/${number}`)} /></section>}
+            {activeTab === "bookmarks" && <section><div className="mb-7"><h2 className="text-2xl font-extrabold">我的收藏</h2><p className="mt-1 text-sm text-slate-500">收藏过的公开帖子</p></div><ForumCards items={overview.bookmarks} empty="还没有收藏帖子" onOpen={(number) => navigate(`/community/${number}`)} /></section>}
 
-          {/* ════ RIGHT CONTENT ════ */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.4, delay: 0.05 }}
-            className="bg-white rounded-3xl shadow-md"
-            style={{ padding: "36px 40px 40px" }}
-          >
+            {activeTab === "contact" && <section><div className="mb-7"><h2 className="text-2xl font-extrabold">联系管理员</h2><p className="mt-1 text-sm text-slate-500">账号、身份信息或社区使用遇到问题时，可以在这里留言</p></div><form onSubmit={sendContact} className="max-w-2xl space-y-5"><label className="block"><span className="mb-2 block text-sm font-bold">主题</span><input required minLength={2} maxLength={100} value={contactSubject} onChange={(event) => setContactSubject(event.target.value)} placeholder="简要说明问题" className="w-full rounded-xl border-2 border-slate-200 px-4 py-3 outline-none focus:border-[#0067D1]" /></label><label className="block"><span className="mb-2 block text-sm font-bold">详细说明</span><textarea required minLength={5} maxLength={3000} rows={8} value={contactMessage} onChange={(event) => setContactMessage(event.target.value)} placeholder="请描述你遇到的问题，不要填写密码等敏感信息" className="w-full resize-y rounded-xl border-2 border-slate-200 px-4 py-3 outline-none focus:border-[#0067D1]" /></label>{contactStatus && <p className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-[#0067D1]">{contactStatus}</p>}<button disabled={sending} className="flex items-center gap-2 rounded-xl bg-[#0067D1] px-6 py-3 font-bold text-white disabled:opacity-50"><Send className="h-4 w-4" />{sending ? "提交中…" : "提交留言"}</button></form></section>}
 
-            {/* ── Info Tab ── */}
-            {activeTab === "info" && (
-              <motion.div key="info" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+            {activeTab === "activity" && <section><div className="mb-7"><h2 className="text-2xl font-extrabold">处理进度</h2><p className="mt-1 text-sm text-slate-500">查看管理员留言回复和举报处理状态</p></div><div className="space-y-6"><div><h3 className="mb-3 font-bold">联系管理员记录</h3>{activity.messages.length === 0 ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-400">暂无留言记录</p> : <div className="space-y-3">{activity.messages.map((item) => <div key={item.id} className="rounded-2xl border border-slate-100 p-4"><div className="flex justify-between gap-3"><strong>{item.subject}</strong><span className={`text-xs ${item.status === "resolved" ? "text-emerald-600" : "text-amber-600"}`}>{item.status === "resolved" ? "已处理" : "待处理"}</span></div><p className="mt-2 text-sm text-slate-600">{item.message}</p>{item.adminResponse && <p className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-[#0067D1]">管理员回复：{item.adminResponse}</p>}</div>)}</div>}</div><div><h3 className="mb-3 font-bold">举报记录</h3>{activity.reports.length === 0 ? <p className="rounded-xl bg-slate-50 p-5 text-sm text-slate-400">暂无举报记录</p> : <div className="space-y-3">{activity.reports.map((item) => <button key={item.id} onClick={() => navigate(`/community/${item.postNumber}${item.floor ? `#floor-${item.floor}` : ""}`)} className="flex w-full items-center justify-between rounded-xl border border-slate-100 p-4 text-left"><span>#{item.postNumber}{item.floor ? ` · ${item.floor} 楼` : " · 帖子"}</span><span className="text-xs text-slate-500">{item.status === "open" ? "待处理" : item.status === "resolved" ? "已处理" : "已驳回"}</span></button>)}</div>}</div></div></section>}
 
-                {/* Tab header */}
-                <div className="flex items-center justify-between" style={{ marginBottom: "28px" }}>
-                  <div>
-                    <h2 className="text-2xl font-extrabold text-black">个人资料</h2>
-                    <p className="text-sm text-[#707070]" style={{ marginTop: "4px" }}>
-                      管理你的账号基本信息
-                    </p>
-                  </div>
-                  {!editing && (
-                    <motion.button
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={startEditing}
-                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0067D1] text-white text-sm font-bold hover:bg-[#0052a8] transition-all shadow-md"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                      编辑资料
-                    </motion.button>
-                  )}
-                </div>
-
-                <AnimatePresence mode="wait">
-                  {editing ? (
-                    /* ── Edit form ── */
-                    <motion.div
-                      key="edit-form"
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                    >
-                      {/* Two-col grid for username + grade */}
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginBottom: "20px" }}>
-                        <div>
-                          <label className="block text-sm font-bold text-black" style={{ marginBottom: "8px" }}>用户名</label>
-                          <div className="relative">
-                            <User className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                            <input
-                              type="text"
-                              value={editUsername}
-                              onChange={(e) => setEditUsername(e.target.value)}
-                              className="w-full pl-12 pr-4 py-3.5 rounded-xl border-2 border-slate-200 bg-white text-base focus:outline-none focus:border-[#0067D1] focus:ring-2 focus:ring-[#0067D1]/20 transition-all"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-sm font-bold text-black" style={{ marginBottom: "8px" }}>年级</label>
-                          <div className="relative">
-                            <GraduationCap className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                            <select
-                              value={editGrade}
-                              onChange={(e) => setEditGrade(e.target.value)}
-                              className="w-full pl-12 pr-10 py-3.5 rounded-xl border-2 border-slate-200 bg-white text-base focus:outline-none focus:border-[#0067D1] focus:ring-2 focus:ring-[#0067D1]/20 transition-all appearance-none cursor-pointer"
-                            >
-                              <option value="">不填写</option>
-                              {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
-                            </select>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Bio full-width */}
-                      <div style={{ marginBottom: "20px" }}>
-                        <label className="block text-sm font-bold text-black" style={{ marginBottom: "8px" }}>个人简介</label>
-                        <textarea
-                          value={editBio}
-                          onChange={(e) => setEditBio(e.target.value.slice(0, 200))}
-                          rows={4}
-                          placeholder="简单介绍一下自己..."
-                          className="w-full px-4 py-3.5 rounded-xl border-2 border-slate-200 bg-white text-base focus:outline-none focus:border-[#0067D1] focus:ring-2 focus:ring-[#0067D1]/20 transition-all resize-none"
-                        />
-                        <p className="text-xs text-[#A8A8A8] text-right" style={{ marginTop: "4px" }}>{editBio.length}/200</p>
-                      </div>
-
-                      {saveError && (
-                        <p className="text-red-500 text-sm font-medium text-center bg-red-50 py-2.5 px-4 rounded-xl" style={{ marginBottom: "16px" }}>
-                          {saveError}
-                        </p>
-                      )}
-
-                      <div style={{ display: "flex", gap: "12px" }}>
-                        <motion.button
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.98 }}
-                          onClick={saveProfile}
-                          className="flex items-center justify-center gap-2 text-white text-base font-bold rounded-xl shadow-md"
-                          style={{ flex: 1, padding: "13px 0", background: "linear-gradient(135deg, #0067D1 0%, #0052a8 100%)" }}
-                        >
-                          <Check className="w-5 h-5" /> 保存更改
-                        </motion.button>
-                        <motion.button
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.98 }}
-                          onClick={cancelEditing}
-                          className="flex items-center justify-center gap-2 border-2 border-slate-200 text-[#707070] text-base font-bold rounded-xl hover:border-slate-300 transition-all"
-                          style={{ flex: 1, padding: "13px 0" }}
-                        >
-                          <X className="w-5 h-5" /> 取消
-                        </motion.button>
-                      </div>
-                    </motion.div>
-                  ) : (
-                    /* ── View mode ── */
-                    <motion.div key="view-info" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                      {saveSuccess && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -8 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="flex items-center gap-2 px-4 py-3 bg-green-50 text-green-600 rounded-xl font-semibold text-sm"
-                          style={{ marginBottom: "20px" }}
-                        >
-                          <CheckCircle className="w-4 h-4" /> 资料更新成功！
-                        </motion.div>
-                      )}
-
-                      {/* Info grid */}
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px", marginBottom: "14px" }}>
-                        {[
-                          { icon: User, label: "用户名", value: user.username },
-                          { icon: GraduationCap, label: "年级", value: user.grade || "未填写" },
-                          { icon: Mail, label: "邮箱", value: user.email, wide: true },
-                        ].map(({ icon: Icon, label, value, wide }) => (
-                          <div
-                            key={label}
-                            className="flex items-center gap-4 bg-[#F5F5F5] rounded-2xl"
-                            style={{ padding: "16px 18px", gridColumn: wide ? "1 / -1" : undefined }}
-                          >
-                            <div className="w-10 h-10 rounded-xl bg-white shadow-sm flex items-center justify-center flex-shrink-0">
-                              <Icon className="w-5 h-5 text-[#0067D1]" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs text-[#A8A8A8] font-semibold" style={{ marginBottom: "3px" }}>{label}</p>
-                              <p className="text-base text-black font-medium truncate">{value}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Bio */}
-                      <div className="bg-[#F5F5F5] rounded-2xl" style={{ padding: "18px" }}>
-                        <p className="text-xs text-[#A8A8A8] font-semibold" style={{ marginBottom: "8px" }}>个人简介</p>
-                        <p className="text-base text-[#48556a]" style={{ lineHeight: 1.7 }}>
-                          {user.bio || '暂无简介，点击「编辑资料」添加'}
-                        </p>
-                      </div>
-
-                      {/* Avatar hint */}
-                      <div
-                        className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-slate-200 text-[#A8A8A8] text-sm font-medium cursor-pointer hover:border-[#0067D1] hover:text-[#0067D1] transition-all"
-                        style={{ padding: "14px 18px", marginTop: "14px" }}
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        <Camera className="w-5 h-5 flex-shrink-0" />
-                        点击左侧头像或此处更换头像（支持 JPG / PNG，≤ 2 MB）
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
-            )}
-
-            {/* ── Posts Tab ── */}
-            {activeTab === "posts" && (
-              <motion.div key="posts" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
-
-                <div className="flex items-center justify-between" style={{ marginBottom: "28px" }}>
-                  <div>
-                    <h2 className="text-2xl font-extrabold text-black">我的投稿</h2>
-                    <p className="text-sm text-[#707070]" style={{ marginTop: "4px" }}>
-                      共 {posts.length} 条投稿记录
-                    </p>
-                  </div>
-                  <motion.button
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => navigate("/submit")}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0067D1] text-white text-sm font-bold hover:bg-[#0052a8] transition-all shadow-md"
-                  >
-                    <FileText className="w-4 h-4" />
-                    去投稿
-                    <ChevronRight className="w-4 h-4" />
-                  </motion.button>
-                </div>
-
-                {/* Status summary bar */}
-                {posts.length > 0 && (
-                  <div
-                    style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px", marginBottom: "24px" }}
-                  >
-                    {[
-                      { label: "审核中", count: posts.filter((p) => p.status === "pending").length, color: "#f59e0b", bg: "#fffbeb" },
-                      { label: "已通过", count: posts.filter((p) => p.status === "approved").length, color: "#10b981", bg: "#f0fdf4" },
-                      { label: "已拒绝", count: posts.filter((p) => p.status === "rejected").length, color: "#ef4444", bg: "#fef2f2" },
-                    ].map(({ label, count, color, bg }) => (
-                      <div key={label} className="rounded-2xl text-center" style={{ background: bg, padding: "14px 8px" }}>
-                        <p className="text-2xl font-extrabold" style={{ color }}>{count}</p>
-                        <p className="text-xs font-semibold text-[#707070]">{label}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {posts.length === 0 ? (
-                  <div className="text-center" style={{ paddingTop: "60px", paddingBottom: "60px" }}>
-                    <div
-                      className="w-20 h-20 rounded-2xl bg-gradient-to-br from-slate-200 to-slate-300 flex items-center justify-center mx-auto"
-                      style={{ marginBottom: "16px" }}
-                    >
-                      <FileText className="w-10 h-10 text-white" />
-                    </div>
-                    <p className="text-lg font-bold text-black" style={{ marginBottom: "8px" }}>还没有投稿记录</p>
-                    <p className="text-base text-[#707070]" style={{ marginBottom: "24px" }}>
-                      分享你的学习经验，帮助更多学弟学妹！
-                    </p>
-                    <motion.button
-                      whileHover={{ scale: 1.03, y: -2 }}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => navigate("/submit")}
-                      className="px-8 py-3 rounded-2xl text-white text-base font-bold shadow-lg"
-                      style={{ background: "linear-gradient(135deg, #0067D1 0%, #0052a8 100%)" }}
-                    >
-                      立即投稿
-                    </motion.button>
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                    {posts.map((post, i) => (
-                      <motion.div
-                        key={post.id}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: i * 0.04 }}
-                        className="flex items-center gap-4 bg-[#F5F5F5] rounded-2xl hover:shadow-md transition-all"
-                        style={{ padding: "16px 20px" }}
-                      >
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-400 to-cyan-500 flex items-center justify-center flex-shrink-0 shadow-sm">
-                          <FileText className="w-6 h-6 text-white" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-base font-bold text-black truncate">{post.fileName}</p>
-                          <div className="flex items-center gap-3" style={{ marginTop: "4px" }}>
-                            <span className="text-xs text-[#707070] bg-white px-2.5 py-0.5 rounded-lg font-medium">
-                              {CATEGORY_LABELS[post.category] || post.category}
-                            </span>
-                            <span className="text-xs text-[#A8A8A8]">
-                              {formatDate(post.submittedAt)}
-                            </span>
-                          </div>
-                        </div>
-                        <StatusBadge status={post.status} />
-                      </motion.div>
-                    ))}
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </motion.div>
-          {/* ════ END RIGHT ════ */}
-
+            {activeTab === "security" && <section><div className="mb-7"><h2 className="text-2xl font-extrabold">账号安全</h2><p className="mt-1 text-sm text-slate-500">修改登录密码或注销账号</p></div><form onSubmit={changePassword} className="max-w-xl space-y-4"><input type="password" required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="当前密码" className="w-full rounded-xl border-2 border-slate-200 px-4 py-3 outline-none focus:border-[#0067D1]" /><input type="password" required minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="新密码（至少 8 位）" className="w-full rounded-xl border-2 border-slate-200 px-4 py-3 outline-none focus:border-[#0067D1]" /><input type="password" required minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="再次输入新密码" className="w-full rounded-xl border-2 border-slate-200 px-4 py-3 outline-none focus:border-[#0067D1]" /><button className="rounded-xl bg-[#0067D1] px-6 py-3 font-bold text-white">修改密码</button></form>{securityMessage && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{securityMessage}</p>}<div className="mt-10 border-t border-red-100 pt-6"><h3 className="font-bold text-red-600">注销账号</h3><p className="mt-1 text-sm text-slate-500">注销后无法恢复登录，帖子和回复会按照社区记录保留。</p><div className="mt-4 flex max-w-xl gap-3"><input type="password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} placeholder="输入当前密码确认" className="min-w-0 flex-1 rounded-xl border-2 border-red-100 px-4 py-3 outline-none focus:border-red-400" /><button type="button" onClick={() => void deleteAccount()} className="rounded-xl bg-red-50 px-5 py-3 font-bold text-red-600">注销账号</button></div></div></section>}
+          </main>
         </div>
       </div>
     </div>

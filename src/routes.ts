@@ -8,6 +8,7 @@ import PostList from "./community/posts/PostList"
 import PostDetail from "./community/posts/PostDetail"
 import Profile from "./pages/Profile";
 import AdminForum from "./pages/AdminForum";
+import Notifications from "./pages/Notifications";
 
 export const router = createBrowserRouter([
   {
@@ -18,6 +19,8 @@ export const router = createBrowserRouter([
       { path: "submit", Component: Submit },
       { path: "profile", Component: Profile },
       { path: "admin/forum", Component: AdminForum },
+      { path: "admin", Component: AdminForum },
+      { path: "notifications", Component: Notifications },
       { path: "join-us", Component: JoinUs },
       { path: "community", Component: Community ,
         children: [

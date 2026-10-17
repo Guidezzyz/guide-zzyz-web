@@ -14,10 +14,13 @@ import {
   normalizeEmail,
   safeEqualHex,
 } from '../security/verification';
+import { gradeFromEnrollmentYear } from '../utils/grade';
+import { createNotification } from '../services/notifications';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET ?? 'guide-zzyz-dev-secret-change-in-prod';
 const EMAIL_CODE_PURPOSE = 'register';
+const PASSWORD_RESET_PURPOSE = 'password_reset';
 const EMAIL_CODE_MINUTES = 10;
 const REGISTRATION_TICKET_MINUTES = 20;
 const MAX_CODE_ATTEMPTS = 5;
@@ -49,7 +52,7 @@ function publicUser(user: Record<string, unknown>) {
     gender: user.gender,
     enrollmentYear: user.enrollment_year,
     avatar: user.avatar ?? '',
-    grade: user.grade ?? '',
+    grade: gradeFromEnrollmentYear(Number(user.enrollment_year) || null),
     bio: user.bio ?? '',
     identityVerifiedAt: user.identity_verified_at,
     createdAt: user.created_at,
@@ -98,6 +101,83 @@ router.post('/email-code', async (req, res) => {
   } catch (error) {
     console.error('send email code error:', error);
     return res.status(500).json({ success: false, message: '验证码发送失败，请稍后重试' });
+  }
+});
+
+router.post('/password-reset-code', async (req, res) => {
+  const email = normalizeEmail(String(req.body?.email ?? ''));
+  if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ success: false, message: '请输入有效邮箱' });
+  try {
+    const account = await pool.query(`SELECT 1 FROM users WHERE email = $1 AND status = 'active'`, [email]);
+    if (account.rows.length > 0) {
+      const recent = await pool.query(
+        `SELECT created_at FROM email_verification_codes WHERE email = $1 AND purpose = $2 ORDER BY created_at DESC LIMIT 1`,
+        [email, PASSWORD_RESET_PURPOSE],
+      );
+      if (recent.rows.length === 0 || Date.now() - new Date(recent.rows[0].created_at).getTime() >= 60_000) {
+        const code = createEmailCode();
+        const id = randomUUID();
+        await pool.query(
+          `INSERT INTO email_verification_codes (id, email, purpose, code_hash, expires_at)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [id, email, PASSWORD_RESET_PURPOSE, hashEmailCode(email, PASSWORD_RESET_PURPOSE, code), new Date(Date.now() + EMAIL_CODE_MINUTES * 60_000)],
+        );
+        try {
+          await sendVerificationEmail({ to: email, code, expiresInMinutes: EMAIL_CODE_MINUTES, purpose: 'password_reset' });
+        } catch (error) {
+          await pool.query('DELETE FROM email_verification_codes WHERE id = $1', [id]);
+          throw error;
+        }
+      }
+    }
+    return res.json({ success: true, message: '如果该邮箱已注册，验证码将很快送达' });
+  } catch (error) {
+    console.error('send password reset code error:', error);
+    return res.status(500).json({ success: false, message: '验证码发送失败，请稍后重试' });
+  }
+});
+
+router.post('/reset-password', async (req, res) => {
+  const email = normalizeEmail(String(req.body?.email ?? ''));
+  const code = String(req.body?.code ?? '').trim();
+  const password = String(req.body?.password ?? '');
+  if (!/^\d{6}$/.test(code) || password.length < 8) return res.status(400).json({ success: false, message: '验证码或新密码格式无效' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `SELECT * FROM email_verification_codes
+       WHERE email = $1 AND purpose = $2 AND consumed_at IS NULL
+       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [email, PASSWORD_RESET_PURPOSE],
+    );
+    const row = result.rows[0];
+    const valid = row && row.attempt_count < MAX_CODE_ATTEMPTS && new Date(row.expires_at).getTime() > Date.now()
+      && safeEqualHex(row.code_hash, hashEmailCode(email, PASSWORD_RESET_PURPOSE, code));
+    if (!valid) {
+      if (row) await client.query(`UPDATE email_verification_codes SET attempt_count = attempt_count + 1 WHERE id = $1`, [row.id]);
+      await client.query('COMMIT');
+      return res.status(400).json({ success: false, message: '验证码无效或已过期' });
+    }
+    const passwordHash = await bcrypt.hash(password, 12);
+    const updated = await client.query(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE email = $2 AND status = 'active' RETURNING id`, [passwordHash, email]);
+    if (updated.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, message: '账号不存在或不可用' });
+    }
+    await createNotification(client, {
+      recipientId: updated.rows[0].id, type: 'security', title: '密码已通过邮箱重置',
+      body: '如果这不是你的操作，请立即联系管理员。', targetPath: '/profile',
+    });
+    await client.query(`UPDATE email_verification_codes SET consumed_at = NOW() WHERE id = $1`, [row.id]);
+    await client.query('COMMIT');
+    return res.json({ success: true, message: '密码已重置，请使用新密码登录' });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('reset password error:', error);
+    return res.status(500).json({ success: false, message: '服务器内部错误' });
+  } finally {
+    client.release();
   }
 });
 
@@ -233,6 +313,11 @@ router.post('/register', async (req, res) => {
       'UPDATE registration_verifications SET consumed_at = $1 WHERE id = $2',
       [now, verification.rows[0].id],
     );
+    await createNotification(client, {
+      recipientId: id, type: 'welcome', title: '欢迎加入求学指南酱',
+      body: '你可以在论坛参与讨论，也可以在个人中心管理资料和查看通知。', targetPath: '/profile',
+      sourceKey: `welcome:${id}`,
+    });
     await client.query('COMMIT');
 
     const user = {
@@ -302,7 +387,7 @@ router.get('/me', authenticate, async (req: AuthRequest, res) => {
 });
 
 router.put('/me', authenticate, async (req: AuthRequest, res) => {
-  const data = req.body as { nickname?: string; username?: string; avatar?: string; grade?: string; bio?: string };
+  const data = req.body as { nickname?: string; username?: string; avatar?: string; bio?: string };
   const nickname = data.nickname ?? data.username;
   if (nickname !== undefined && (nickname.trim().length < 2 || nickname.trim().length > 100))
     return res.status(400).json({ success: false, message: '昵称长度需要在 2 到 100 个字符之间' });
@@ -318,7 +403,6 @@ router.put('/me', authenticate, async (req: AuthRequest, res) => {
     add('username', nickname.trim());
   }
   if (data.avatar !== undefined) add('avatar', data.avatar);
-  if (data.grade !== undefined) add('grade', data.grade);
   if (data.bio !== undefined) add('bio', data.bio);
   if (clauses.length === 0)
     return res.status(400).json({ success: false, message: '没有要更新的字段' });
@@ -333,6 +417,38 @@ router.put('/me', authenticate, async (req: AuthRequest, res) => {
     return res.json({ success: true, message: '资料更新成功', user: publicUser(rows[0]) });
   } catch (error) {
     console.error('update profile error:', error);
+    return res.status(500).json({ success: false, message: '服务器内部错误' });
+  }
+});
+
+router.put('/password', authenticate, async (req: AuthRequest, res) => {
+  const currentPassword = String(req.body?.currentPassword ?? '');
+  const newPassword = String(req.body?.newPassword ?? '');
+  if (newPassword.length < 8 || currentPassword === newPassword) return res.status(400).json({ success: false, message: '新密码至少 8 位且不能与原密码相同' });
+  try {
+    const { rows } = await pool.query(`SELECT password_hash FROM users WHERE id = $1`, [req.userId]);
+    if (!rows[0] || !(await bcrypt.compare(currentPassword, rows[0].password_hash))) return res.status(400).json({ success: false, message: '当前密码错误' });
+    await pool.query(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, [await bcrypt.hash(newPassword, 12), req.userId]);
+    await createNotification(pool, {
+      recipientId: req.userId, type: 'security', title: '密码已修改',
+      body: '如果这不是你的操作，请立即使用找回密码并联系管理员。', targetPath: '/profile',
+    });
+    return res.json({ success: true, message: '密码修改成功' });
+  } catch (error) {
+    console.error('change password error:', error);
+    return res.status(500).json({ success: false, message: '服务器内部错误' });
+  }
+});
+
+router.delete('/me', authenticate, async (req: AuthRequest, res) => {
+  const password = String(req.body?.password ?? '');
+  try {
+    const { rows } = await pool.query(`SELECT password_hash FROM users WHERE id = $1`, [req.userId]);
+    if (!rows[0] || !(await bcrypt.compare(password, rows[0].password_hash))) return res.status(400).json({ success: false, message: '密码错误，无法注销账号' });
+    await pool.query(`UPDATE users SET status = 'deleted', updated_at = NOW() WHERE id = $1`, [req.userId]);
+    return res.json({ success: true, message: '账号已注销' });
+  } catch (error) {
+    console.error('delete account error:', error);
     return res.status(500).json({ success: false, message: '服务器内部错误' });
   }
 });

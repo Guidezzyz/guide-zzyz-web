@@ -2,6 +2,7 @@ interface VerificationEmailInput {
   to: string;
   code: string;
   expiresInMinutes: number;
+  purpose?: 'register' | 'password_reset';
 }
 
 export async function sendVerificationEmail(input: VerificationEmailInput): Promise<void> {
@@ -25,8 +26,8 @@ export async function sendVerificationEmail(input: VerificationEmailInput): Prom
     body: JSON.stringify({
       from,
       to: [input.to],
-      subject: '求学指南酱注册验证码',
-      text: `你的注册验证码是 ${input.code}，${input.expiresInMinutes} 分钟内有效。请勿转发给他人。`,
+      subject: input.purpose === 'password_reset' ? '求学指南酱密码重置验证码' : '求学指南酱注册验证码',
+      text: `你的${input.purpose === 'password_reset' ? '密码重置' : '注册'}验证码是 ${input.code}，${input.expiresInMinutes} 分钟内有效。请勿转发给他人。`,
     }),
   });
 

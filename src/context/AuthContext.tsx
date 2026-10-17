@@ -78,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ── 更新个人资料 ──────────────────────────────────────────────────────────────
   const updateProfile = useCallback(
     async (
-      data: Partial<Pick<User, "username" | "avatar" | "grade" | "bio">>,
+      data: Partial<Pick<User, "username" | "avatar" | "bio">>,
     ): Promise<{ success: boolean; message: string }> => {
       if (!user) return { success: false, message: "未登录" };
       try {

@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import pool from '../db';
 import { authenticate, requireAdmin, type AuthRequest } from '../middleware/auth';
 import { hashDirectorName, normalizeEmail } from '../security/verification';
+import { createNotification } from '../services/notifications';
 
 const router = Router();
 router.use(authenticate, requireAdmin);
@@ -152,6 +153,79 @@ router.patch('/cohort-rules/:year/status', async (req: AuthRequest, res) => {
   }
 });
 
+router.get('/users', async (req, res) => {
+  const keyword = String(req.query.keyword ?? '').trim();
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, nickname, email, role, real_name, gender, enrollment_year, status, created_at, updated_at
+       FROM users
+       WHERE ($1::text = '' OR nickname ILIKE '%' || $1 || '%' OR real_name ILIKE '%' || $1 || '%' OR email ILIKE '%' || $1 || '%')
+       ORDER BY created_at DESC LIMIT 200`,
+      [keyword],
+    );
+    return res.json(rows.map((row) => ({
+      id: row.id,
+      nickname: row.nickname,
+      email: row.email,
+      role: row.role,
+      realName: row.real_name,
+      gender: row.gender,
+      enrollmentYear: row.enrollment_year,
+      status: row.status,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })));
+  } catch (error) {
+    console.error('list users error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.patch('/users/:id/status', async (req: AuthRequest, res) => {
+  const status = String(req.body?.status ?? '');
+  if (!['active', 'disabled'].includes(status)) return res.status(400).json({ message: '状态无效' });
+  if (req.params.id === req.userId) return res.status(400).json({ message: '不能修改当前管理员自己的状态' });
+  try {
+    const { rows } = await pool.query(`UPDATE users SET status = $1, updated_at = NOW() WHERE id = $2 AND status <> 'deleted' RETURNING id`, [status, req.params.id]);
+    if (rows.length === 0) return res.status(404).json({ message: '用户不存在或已注销' });
+    await audit(req.userId!, 'change_user_status', 'user', rows[0].id, { status });
+    await createNotification(pool, {
+      recipientId: rows[0].id, type: 'account_status',
+      title: status === 'active' ? '你的账号已恢复使用' : '你的账号已被管理员停用',
+      body: status === 'active' ? '现在可以重新登录并使用社区功能。' : '如有疑问，请联系管理员。',
+      targetPath: '/profile',
+    });
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('change user status error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.get('/audit-logs', async (_req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT log.id, log.action, log.target_type, log.target_id, log.metadata, log.created_at,
+              admin.nickname, admin.real_name
+       FROM admin_audit_logs log
+       LEFT JOIN users admin ON admin.id = log.admin_user_id
+       ORDER BY log.created_at DESC LIMIT 300`,
+    );
+    return res.json(rows.map((row) => ({
+      id: row.id,
+      action: row.action,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      metadata: row.metadata,
+      admin: { nickname: row.nickname ?? '未知管理员', realName: row.real_name ?? '未知管理员' },
+      createdAt: row.created_at,
+    })));
+  } catch (error) {
+    console.error('list audit logs error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
 router.post('/users/admin', async (req: AuthRequest, res) => {
   const email = normalizeEmail(String(req.body?.email ?? ''));
   const nickname = String(req.body?.nickname ?? '').trim();
@@ -176,6 +250,221 @@ router.post('/users/admin', async (req: AuthRequest, res) => {
     const dbError = error as { code?: string };
     if (dbError.code === '23505') return res.status(409).json({ message: '邮箱已存在' });
     console.error('create admin error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.get('/contact-messages', async (_req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT m.id, m.subject, m.message, m.status, m.admin_response, m.responded_at, m.created_at, m.updated_at,
+              u.id AS user_id, u.nickname, u.real_name, u.email, u.enrollment_year
+       FROM admin_contact_messages m
+       JOIN users u ON u.id = m.user_id
+       ORDER BY CASE WHEN m.status = 'open' THEN 0 ELSE 1 END, m.created_at DESC`,
+    );
+    return res.json(rows.map((row) => ({
+      id: row.id,
+      subject: row.subject,
+      message: row.message,
+      status: row.status,
+      adminResponse: row.admin_response,
+      respondedAt: row.responded_at,
+      user: {
+        id: row.user_id,
+        nickname: row.nickname,
+        realName: row.real_name,
+        email: row.email,
+        enrollmentYear: row.enrollment_year,
+      },
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })));
+  } catch (error) {
+    console.error('list contact messages error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.patch('/contact-messages/:id/status', async (req: AuthRequest, res) => {
+  const status = String(req.body?.status ?? '');
+  const response = String(req.body?.response ?? '').trim();
+  if (!['open', 'resolved'].includes(status)) return res.status(400).json({ message: '状态无效' });
+  if (response.length > 3000) return res.status(400).json({ message: '回复不能超过 3000 字' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE admin_contact_messages
+       SET status = $1, admin_response = CASE WHEN $2::text = '' THEN admin_response ELSE $2 END,
+           responded_by = CASE WHEN $2::text = '' THEN responded_by ELSE $3 END,
+           responded_at = CASE WHEN $2::text = '' THEN responded_at ELSE NOW() END,
+           updated_at = NOW()
+       WHERE id = $4 RETURNING id, user_id`,
+      [status, response, req.userId, req.params.id],
+    );
+    if (rows.length === 0) return res.status(404).json({ message: '留言不存在' });
+    await audit(req.userId!, 'change_contact_message_status', 'contact_message', rows[0].id, { status, responded: Boolean(response) });
+    if (response) await createNotification(pool, {
+      recipientId: rows[0].user_id, actorId: req.userId, type: 'admin_message_reply',
+      title: '管理员回复了你的留言', body: response.slice(0, 200), targetPath: '/profile',
+      sourceKey: `contact-response:${rows[0].id}`,
+    });
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('update contact message status error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+function announcementInput(body: Record<string, unknown>) {
+  const title = String(body.title ?? '').trim();
+  const content = String(body.content ?? '').trim();
+  const audience = String(body.audience ?? 'all');
+  const enrollmentYear = audience === 'cohort' ? Number(body.enrollmentYear) : null;
+  const status = String(body.status ?? 'draft');
+  const isPinned = body.isPinned === true;
+  const publishAt = body.publishAt ? new Date(String(body.publishAt)) : null;
+  const expiresAt = body.expiresAt ? new Date(String(body.expiresAt)) : null;
+  const valid = title.length >= 2 && title.length <= 150 && content.length >= 2 && content.length <= 20_000
+    && ['all', 'cohort'].includes(audience) && ['draft', 'published', 'withdrawn'].includes(status)
+    && (audience === 'all' || validYear(enrollmentYear!))
+    && (!publishAt || !Number.isNaN(publishAt.getTime())) && (!expiresAt || !Number.isNaN(expiresAt.getTime()))
+    && (!publishAt || !expiresAt || expiresAt > publishAt);
+  return { valid, title, content, audience, enrollmentYear, status, isPinned, publishAt, expiresAt };
+}
+
+router.get('/announcements', async (_req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT announcement.*, author.nickname AS author_nickname, author.real_name AS author_real_name,
+              (SELECT COUNT(*)::int FROM announcement_reads reads WHERE reads.announcement_id = announcement.id) AS read_count
+       FROM announcements announcement LEFT JOIN users author ON author.id = announcement.author_id
+       ORDER BY announcement.created_at DESC`,
+    );
+    return res.json(rows.map((row) => ({
+      id: row.id, title: row.title, content: row.content, audience: row.audience,
+      enrollmentYear: row.enrollment_year, status: row.status, isPinned: row.is_pinned,
+      publishAt: row.publish_at, expiresAt: row.expires_at, readCount: Number(row.read_count),
+      author: { nickname: row.author_nickname, realName: row.author_real_name },
+      createdAt: row.created_at, updatedAt: row.updated_at,
+    })));
+  } catch (error) {
+    console.error('list announcements error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.post('/announcements', async (req: AuthRequest, res) => {
+  const value = announcementInput(req.body ?? {});
+  if (!value.valid) return res.status(400).json({ message: '公告内容、范围或时间无效' });
+  try {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO announcements
+       (id, author_id, title, content, audience, enrollment_year, status, is_pinned, publish_at, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [id, req.userId, value.title, value.content, value.audience, value.enrollmentYear, value.status, value.isPinned,
+        value.status === 'published' ? (value.publishAt ?? new Date()) : value.publishAt, value.expiresAt],
+    );
+    await audit(req.userId!, 'create_announcement', 'announcement', id, { status: value.status, audience: value.audience, enrollmentYear: value.enrollmentYear });
+    return res.status(201).json({ id, success: true });
+  } catch (error) {
+    console.error('create announcement error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.patch('/announcements/:id', async (req: AuthRequest, res) => {
+  const value = announcementInput(req.body ?? {});
+  if (!value.valid) return res.status(400).json({ message: '公告内容、范围或时间无效' });
+  try {
+    const { rows } = await pool.query(
+      `UPDATE announcements SET title = $1, content = $2, audience = $3, enrollment_year = $4,
+              status = $5, is_pinned = $6,
+              publish_at = CASE WHEN $5 = 'published' THEN COALESCE($7, publish_at, NOW()) ELSE $7 END,
+              expires_at = $8, updated_at = NOW()
+       WHERE id = $9 RETURNING id`,
+      [value.title, value.content, value.audience, value.enrollmentYear, value.status, value.isPinned,
+        value.publishAt, value.expiresAt, req.params.id],
+    );
+    if (rows.length === 0) return res.status(404).json({ message: '公告不存在' });
+    await audit(req.userId!, 'update_announcement', 'announcement', rows[0].id, { status: value.status, audience: value.audience });
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('update announcement error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.get('/forum/reports', async (_req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT report.id, report.reason, report.details, report.status, report.created_at,
+              reporter.nickname AS reporter_nickname, reporter.real_name AS reporter_real_name,
+              CASE WHEN report.post_id IS NOT NULL THEN 'post' ELSE 'comment' END AS target_type,
+              COALESCE(post.public_number, comment_post.public_number) AS public_number,
+              comment.id AS comment_id, comment.floor_number,
+              COALESCE(post.title, comment_post.title) AS post_title,
+              COALESCE(post.content, comment.content) AS target_content,
+              COALESCE(post_author.nickname, comment_author.nickname) AS author_nickname,
+              COALESCE(post_author.real_name, comment_author.real_name) AS author_real_name
+       FROM forum_reports report
+       JOIN users reporter ON reporter.id = report.reporter_id
+       LEFT JOIN forum_posts post ON post.id = report.post_id
+       LEFT JOIN users post_author ON post_author.id = post.author_id
+       LEFT JOIN forum_comments comment ON comment.id = report.comment_id
+       LEFT JOIN forum_posts comment_post ON comment_post.id = comment.post_id
+       LEFT JOIN users comment_author ON comment_author.id = comment.author_id
+       ORDER BY CASE WHEN report.status = 'open' THEN 0 ELSE 1 END, report.created_at DESC`,
+    );
+    return res.json(rows.map((row) => ({
+      id: row.id,
+      reason: row.reason,
+      details: row.details,
+      status: row.status,
+      targetType: row.target_type,
+      postNumber: String(row.public_number).padStart(8, '0'),
+      commentId: row.comment_id,
+      floor: row.floor_number === null ? null : Number(row.floor_number),
+      postTitle: row.post_title,
+      targetContent: row.target_content,
+      reporter: { nickname: row.reporter_nickname, realName: row.reporter_real_name },
+      author: { nickname: row.author_nickname, realName: row.author_real_name },
+      createdAt: row.created_at,
+    })));
+  } catch (error) {
+    console.error('list forum reports error:', error);
+    return res.status(500).json({ message: '服务器内部错误' });
+  }
+});
+
+router.patch('/forum/reports/:id/status', async (req: AuthRequest, res) => {
+  const status = String(req.body?.status ?? '');
+  if (!['open', 'resolved', 'dismissed'].includes(status)) return res.status(400).json({ message: '状态无效' });
+  try {
+    const closed = status !== 'open';
+    const { rows } = await pool.query(
+      `UPDATE forum_reports
+       SET status = $1, resolved_by = $2, resolved_at = $3, updated_at = NOW()
+       WHERE id = $4 RETURNING id, reporter_id, post_id, comment_id`,
+      [status, closed ? req.userId : null, closed ? new Date() : null, req.params.id],
+    );
+    if (rows.length === 0) return res.status(404).json({ message: '举报不存在' });
+    await audit(req.userId!, 'change_forum_report_status', 'forum_report', rows[0].id, { status });
+    if (status !== 'open') {
+      const target = rows[0].post_id
+        ? await pool.query(`SELECT public_number, NULL::bigint AS floor_number FROM forum_posts WHERE id = $1`, [rows[0].post_id])
+        : await pool.query(`SELECT post.public_number, comment.floor_number FROM forum_comments comment JOIN forum_posts post ON post.id = comment.post_id WHERE comment.id = $1`, [rows[0].comment_id]);
+      const path = target.rows[0] ? `/community/${String(target.rows[0].public_number).padStart(8, '0')}${target.rows[0].floor_number ? `#floor-${target.rows[0].floor_number}` : ''}` : '/profile';
+      await createNotification(pool, {
+        recipientId: rows[0].reporter_id, actorId: req.userId, type: 'report_result',
+        title: status === 'resolved' ? '你的举报已处理' : '你的举报已审核',
+        body: status === 'resolved' ? '管理员已处理你举报的内容。' : '管理员审核后未对该内容采取处理。',
+        targetPath: path, sourceKey: `report-status:${rows[0].id}:${status}`,
+      });
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('update forum report status error:', error);
     return res.status(500).json({ message: '服务器内部错误' });
   }
 });
@@ -260,13 +549,19 @@ router.patch('/forum/posts/:number/status', async (req: AuthRequest, res) => {
     const deleted = status === 'deleted_by_admin';
     const { rows } = await pool.query(
       `UPDATE forum_posts SET status = $1, deleted_by = $2, deleted_at = $3, updated_at = NOW()
-       WHERE public_number = $4 RETURNING id`,
+       WHERE public_number = $4 RETURNING id, author_id`,
       [status, deleted ? req.userId : null, deleted ? new Date() : null, Number(req.params.number)],
     );
     if (rows.length === 0) return res.status(404).json({ message: '帖子不存在' });
     await audit(req.userId!, 'change_forum_post_status', 'forum_post', rows[0].id, {
       number: req.params.number,
       status,
+    });
+    await createNotification(pool, {
+      recipientId: rows[0].author_id, actorId: req.userId, type: 'content_moderation',
+      title: status === 'published' ? '你的帖子已恢复' : status === 'hidden' ? '你的帖子已被隐藏' : '你的帖子已被管理员删除',
+      body: `帖子 #${req.params.number} 的状态已更新。`, targetPath: `/community/${req.params.number}`,
+      sourceKey: `post-status:${rows[0].id}:${status}`,
     });
     return res.json({ success: true });
   } catch (error) {
@@ -284,11 +579,19 @@ router.patch('/forum/comments/:id/status', async (req: AuthRequest, res) => {
     const deleted = status === 'deleted_by_admin';
     const { rows } = await pool.query(
       `UPDATE forum_comments SET status = $1, deleted_by = $2, deleted_at = $3, updated_at = NOW()
-       WHERE id = $4 RETURNING id`,
+       WHERE id = $4 RETURNING id, author_id, post_id, floor_number`,
       [status, deleted ? req.userId : null, deleted ? new Date() : null, req.params.id],
     );
     if (rows.length === 0) return res.status(404).json({ message: '回复不存在' });
     await audit(req.userId!, 'change_forum_comment_status', 'forum_comment', rows[0].id, { status });
+    const post = await pool.query(`SELECT public_number FROM forum_posts WHERE id = $1`, [rows[0].post_id]);
+    await createNotification(pool, {
+      recipientId: rows[0].author_id, actorId: req.userId, type: 'content_moderation',
+      title: status === 'published' ? '你的回复已恢复' : status === 'hidden' ? '你的回复已被隐藏' : '你的回复已被管理员删除',
+      body: `${rows[0].floor_number} 楼回复的状态已更新。`,
+      targetPath: post.rows[0] ? `/community/${String(post.rows[0].public_number).padStart(8, '0')}#floor-${rows[0].floor_number}` : '/profile',
+      sourceKey: `comment-status:${rows[0].id}:${status}`,
+    });
     return res.json({ success: true });
   } catch (error) {
     console.error('admin change forum comment status error:', error);

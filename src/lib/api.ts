@@ -30,7 +30,8 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const res  = await fetch(`${API_BASE}${url}`, { ...options, headers });
-  const data = await res.json();
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : {};
 
   if (!res.ok) {
     // 将服务器返回的错误对象抛出，供调用方 catch
@@ -74,6 +75,12 @@ export const authAPI = {
       body: JSON.stringify({ email }),
     }),
 
+  sendPasswordResetCode: (email: string): Promise<{ success: boolean; message: string }> =>
+    request('/auth/password-reset-code', { method: 'POST', body: JSON.stringify({ email }) }),
+
+  resetPassword: (email: string, code: string, password: string): Promise<{ success: boolean; message: string }> =>
+    request('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, code, password }) }),
+
   /** 核验邮箱验证码及入学年份对应的段长 */
   verifyRegistration: (data: {
     email: string;
@@ -99,12 +106,18 @@ export const authAPI = {
 
   /** 更新当前用户资料（需 token） */
   updateProfile: (
-    data: Partial<Pick<User, 'username' | 'avatar' | 'grade' | 'bio'>>,
+    data: Partial<Pick<User, 'username' | 'avatar' | 'bio'>>,
   ): Promise<AuthResponse & { user?: UserPublic }> =>
     request<AuthResponse & { user?: UserPublic }>('/auth/me', {
       method: 'PUT',
       body:   JSON.stringify(data),
     }),
+
+  changePassword: (currentPassword: string, newPassword: string): Promise<{ success: boolean; message: string }> =>
+    request('/auth/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) }),
+
+  deleteAccount: (password: string): Promise<{ success: boolean; message: string }> =>
+    request('/auth/me', { method: 'DELETE', body: JSON.stringify({ password }) }),
 };
 
 // ── Posts API ─────────────────────────────────────────────────────────────────
@@ -128,16 +141,32 @@ export const postsAPI = {
 export interface ForumPostSummary {
   number: string;
   title: string;
+  content: string;
+  tags: string[];
+  images: string[];
   authorLabel: string;
   authorAvatar: string;
+  enrollmentYear: number | null;
   isAnonymous: boolean;
+  canEdit: boolean;
+  likeCount: number;
+  bookmarkCount: number;
+  floorCount: number;
+  liked: boolean;
+  bookmarked: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface ForumPostDetail extends ForumPostSummary {
+}
+
+export interface ForumPostInput {
+  title: string;
   content: string;
-  canEdit: boolean;
+  tags: string[];
+  images: string[];
+  isAnonymous: boolean;
 }
 
 export interface ForumComment {
@@ -157,6 +186,8 @@ export interface ForumComment {
 }
 
 export const forumAPI = {
+  listTags: (): Promise<{ tags: string[] }> => request('/forum/tags'),
+
   listPosts: (page = 1, pageSize = 20, keyword = ''): Promise<{
     items: ForumPostSummary[];
     page: number;
@@ -167,10 +198,10 @@ export const forumAPI = {
   getPost: (number: string): Promise<ForumPostDetail> =>
     request(`/forum/posts/${number}`),
 
-  createPost: (data: { title: string; content: string; isAnonymous: boolean }): Promise<ForumPostDetail> =>
+  createPost: (data: ForumPostInput): Promise<ForumPostDetail> =>
     request('/forum/posts', { method: 'POST', body: JSON.stringify(data) }),
 
-  updatePost: (number: string, data: { title: string; content: string }): Promise<{ success: boolean }> =>
+  updatePost: (number: string, data: Omit<ForumPostInput, 'isAnonymous'>): Promise<{ success: boolean }> =>
     request(`/forum/posts/${number}`, { method: 'PATCH', body: JSON.stringify(data) }),
 
   deletePost: (number: string): Promise<{ success: boolean }> =>
@@ -187,7 +218,46 @@ export const forumAPI = {
 
   deleteComment: (id: string): Promise<{ success: boolean }> =>
     request(`/forum/comments/${id}`, { method: 'DELETE' }),
+
+  setLiked: (number: string, active: boolean): Promise<{ active: boolean; count: number }> =>
+    request(`/forum/posts/${number}/like`, { method: active ? 'PUT' : 'DELETE' }),
+
+  setBookmarked: (number: string, active: boolean): Promise<{ active: boolean; count: number }> =>
+    request(`/forum/posts/${number}/bookmark`, { method: active ? 'PUT' : 'DELETE' }),
+
+  report: (data: {
+    targetType: 'post' | 'comment';
+    targetId: string;
+    reason: 'spam' | 'abuse' | 'privacy' | 'misinformation' | 'other';
+    details: string;
+  }): Promise<{ success: boolean; message: string }> =>
+    request('/forum/reports', { method: 'POST', body: JSON.stringify(data) }),
 };
+
+export interface ProfileStats {
+  submissionCount: number;
+  forumPostCount: number;
+  bookmarkCount: number;
+  likesReceived: number;
+}
+
+export interface ProfileOverview {
+  stats: ProfileStats;
+  forumPosts: ForumPostSummary[];
+  bookmarks: ForumPostSummary[];
+}
+
+export const profileAPI = {
+  overview: (): Promise<ProfileOverview> => request('/profile/overview'),
+  contactAdmin: (subject: string, message: string): Promise<{ success: boolean; message: string }> =>
+    request('/profile/contact-admin', { method: 'POST', body: JSON.stringify({ subject, message }) }),
+  activity: (): Promise<ProfileActivity> => request('/profile/activity'),
+};
+
+export interface ProfileActivity {
+  messages: Array<{ id: string; subject: string; message: string; status: string; adminResponse: string; respondedAt: string | null; createdAt: string }>;
+  reports: Array<{ id: string; reason: string; details: string; status: string; targetType: 'post' | 'comment'; postNumber: string; floor: number | null; createdAt: string }>;
+}
 
 export interface AdminForumPost {
   number: string;
@@ -217,7 +287,138 @@ export interface AdminForumComment {
   createdAt: string;
 }
 
+export interface AdminForumReport {
+  id: string;
+  reason: string;
+  details: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  targetType: 'post' | 'comment';
+  postNumber: string;
+  commentId: string | null;
+  floor: number | null;
+  postTitle: string;
+  targetContent: string;
+  reporter: { nickname: string; realName: string };
+  author: { nickname: string; realName: string };
+  createdAt: string;
+}
+
+export interface AdminUser {
+  id: string;
+  nickname: string;
+  email: string;
+  role: 'user' | 'admin';
+  realName: string;
+  gender: string;
+  enrollmentYear: number | null;
+  status: 'active' | 'disabled' | 'deleted';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CohortRule {
+  id: string;
+  enrollmentYear: number;
+  status: 'active' | 'disabled';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminContactMessage {
+  id: string;
+  subject: string;
+  message: string;
+  status: 'open' | 'resolved';
+  adminResponse: string;
+  respondedAt: string | null;
+  user: { id: string; nickname: string; realName: string; email: string; enrollmentYear: number | null };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminAuditLog {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  metadata: Record<string, unknown>;
+  admin: { nickname: string; realName: string };
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  kind: 'notification' | 'announcement';
+  type: string;
+  title: string;
+  body: string;
+  targetPath: string;
+  metadata: Record<string, unknown>;
+  read: boolean;
+  pinned: boolean;
+  createdAt: string;
+}
+
+export const notificationsAPI = {
+  list: (): Promise<{ items: NotificationItem[]; unreadCount: number }> => request('/notifications'),
+  unreadCount: (): Promise<{ count: number }> => request('/notifications/unread-count'),
+  markRead: (kind: NotificationItem['kind'], id: string): Promise<{ success: boolean }> =>
+    request(`/notifications/${kind}/${id}/read`, { method: 'PATCH' }),
+  markAllRead: (): Promise<{ success: boolean }> => request('/notifications/read-all', { method: 'POST' }),
+};
+
+export interface AdminAnnouncement {
+  id: string;
+  title: string;
+  content: string;
+  audience: 'all' | 'cohort';
+  enrollmentYear: number | null;
+  status: 'draft' | 'published' | 'withdrawn';
+  isPinned: boolean;
+  publishAt: string | null;
+  expiresAt: string | null;
+  readCount: number;
+  author: { nickname: string; realName: string };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AnnouncementInput {
+  title: string;
+  content: string;
+  audience: 'all' | 'cohort';
+  enrollmentYear: number | null;
+  status: 'draft' | 'published' | 'withdrawn';
+  isPinned: boolean;
+  publishAt: string | null;
+  expiresAt: string | null;
+}
+
 export const adminForumAPI = {
+  listAnnouncements: (): Promise<AdminAnnouncement[]> => request('/admin/announcements'),
+  createAnnouncement: (data: AnnouncementInput): Promise<{ id: string; success: boolean }> =>
+    request('/admin/announcements', { method: 'POST', body: JSON.stringify(data) }),
+  updateAnnouncement: (id: string, data: AnnouncementInput): Promise<{ success: boolean }> =>
+    request(`/admin/announcements/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  listUsers: (keyword = ''): Promise<AdminUser[]> => request(`/admin/users?keyword=${encodeURIComponent(keyword)}`),
+  setUserStatus: (id: string, status: 'active' | 'disabled'): Promise<{ success: boolean }> =>
+    request(`/admin/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  listCohortRules: (): Promise<CohortRule[]> => request('/admin/cohort-rules'),
+  saveCohortRule: (enrollmentYear: number, directorName: string): Promise<CohortRule> =>
+    request(`/admin/cohort-rules/${enrollmentYear}`, { method: 'PUT', body: JSON.stringify({ directorName }) }),
+  setCohortRuleStatus: (enrollmentYear: number, status: 'active' | 'disabled'): Promise<{ success: boolean }> =>
+    request(`/admin/cohort-rules/${enrollmentYear}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  importCohortRules: (rules: Array<{ enrollmentYear: number; directorName: string }>): Promise<{ success: boolean; imported: number }> =>
+    request('/admin/cohort-rules/import', { method: 'POST', body: JSON.stringify({ rules }) }),
+  createAdmin: (data: { email: string; nickname: string; realName: string; temporaryPassword: string }): Promise<AdminUser> =>
+    request('/admin/users/admin', { method: 'POST', body: JSON.stringify(data) }),
+  listContactMessages: (): Promise<AdminContactMessage[]> => request('/admin/contact-messages'),
+  respondContactMessage: (id: string, status: 'open' | 'resolved', response = ''): Promise<{ success: boolean }> =>
+    request(`/admin/contact-messages/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status, response }) }),
+  listAuditLogs: (): Promise<AdminAuditLog[]> => request('/admin/audit-logs'),
+  listReports: (): Promise<AdminForumReport[]> => request('/admin/forum/reports'),
+  setReportStatus: (id: string, status: 'open' | 'resolved' | 'dismissed'): Promise<{ success: boolean }> =>
+    request(`/admin/forum/reports/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   listPosts: (page = 1): Promise<AdminForumPost[]> =>
     request(`/admin/forum/posts?page=${page}&pageSize=50`),
   listComments: (number: string): Promise<AdminForumComment[]> =>

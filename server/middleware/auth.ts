@@ -18,7 +18,7 @@ interface TokenPayload {
   role?: UserRole;
 }
 
-export function authenticate(req: AuthRequest, res: Response, next: NextFunction): void {
+export async function authenticate(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const token = req.headers.authorization?.split(' ')[1];
 
   if (!token) {
@@ -28,16 +28,21 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as TokenPayload;
+    const { rows } = await pool.query(`SELECT nickname, role, status FROM users WHERE id = $1`, [decoded.userId]);
+    if (rows.length === 0 || rows[0].status !== 'active') {
+      res.status(401).json({ message: '账号不存在或已停用' });
+      return;
+    }
     req.userId = decoded.userId;
-    req.username = decoded.username;
-    req.role = decoded.role ?? 'user';
+    req.username = rows[0].nickname;
+    req.role = rows[0].role === 'admin' ? 'admin' : 'user';
     next();
   } catch {
     res.status(401).json({ message: '登录已过期，请重新登录' });
   }
 }
 
-export function optionalAuthenticate(req: AuthRequest, _res: Response, next: NextFunction): void {
+export async function optionalAuthenticate(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
   const token = req.headers.authorization?.split(' ')[1];
   if (!token) {
     next();
@@ -45,9 +50,12 @@ export function optionalAuthenticate(req: AuthRequest, _res: Response, next: Nex
   }
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as TokenPayload;
-    req.userId = decoded.userId;
-    req.username = decoded.username;
-    req.role = decoded.role ?? 'user';
+    const { rows } = await pool.query(`SELECT nickname, role, status FROM users WHERE id = $1`, [decoded.userId]);
+    if (rows.length > 0 && rows[0].status === 'active') {
+      req.userId = decoded.userId;
+      req.username = rows[0].nickname;
+      req.role = rows[0].role === 'admin' ? 'admin' : 'user';
+    }
   } catch {
     // Public forum reads remain available when an old token has expired.
   }

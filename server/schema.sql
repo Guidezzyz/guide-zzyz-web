@@ -90,6 +90,8 @@ CREATE TABLE IF NOT EXISTS forum_posts (
   author_id     VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   title         VARCHAR(200) NOT NULL,
   content       TEXT NOT NULL,
+  tags          TEXT[] NOT NULL DEFAULT '{}',
+  images        TEXT[] NOT NULL DEFAULT '{}',
   is_anonymous  BOOLEAN NOT NULL DEFAULT TRUE,
   status        VARCHAR(30) NOT NULL DEFAULT 'published',
   source_key    VARCHAR(100) UNIQUE,
@@ -99,8 +101,12 @@ CREATE TABLE IF NOT EXISTS forum_posts (
   deleted_at    TIMESTAMPTZ
 );
 ALTER TABLE forum_posts ADD COLUMN IF NOT EXISTS is_anonymous BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE forum_posts ADD COLUMN IF NOT EXISTS tags TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE forum_posts ADD COLUMN IF NOT EXISTS images TEXT[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS forum_posts_status_number_idx
   ON forum_posts (status, public_number DESC);
+CREATE INDEX IF NOT EXISTS forum_posts_status_created_idx
+  ON forum_posts (status, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS forum_post_counters (
   post_id    VARCHAR(36) PRIMARY KEY REFERENCES forum_posts(id) ON DELETE CASCADE,
@@ -136,6 +142,100 @@ CREATE TABLE IF NOT EXISTS forum_comments (
 ALTER TABLE forum_comments ADD COLUMN IF NOT EXISTS is_anonymous BOOLEAN NOT NULL DEFAULT TRUE;
 CREATE INDEX IF NOT EXISTS forum_comments_post_floor_idx
   ON forum_comments (post_id, floor_number);
+
+CREATE TABLE IF NOT EXISTS forum_post_likes (
+  post_id    VARCHAR(36) NOT NULL REFERENCES forum_posts(id) ON DELETE CASCADE,
+  user_id    VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS forum_post_bookmarks (
+  post_id    VARCHAR(36) NOT NULL REFERENCES forum_posts(id) ON DELETE CASCADE,
+  user_id    VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS forum_reports (
+  id           VARCHAR(36) PRIMARY KEY,
+  reporter_id  VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id      VARCHAR(36) REFERENCES forum_posts(id) ON DELETE CASCADE,
+  comment_id   VARCHAR(36) REFERENCES forum_comments(id) ON DELETE CASCADE,
+  reason       VARCHAR(30) NOT NULL,
+  details      TEXT NOT NULL DEFAULT '',
+  status       VARCHAR(20) NOT NULL DEFAULT 'open',
+  resolved_by  VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at  TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK ((post_id IS NOT NULL AND comment_id IS NULL) OR (post_id IS NULL AND comment_id IS NOT NULL)),
+  UNIQUE (reporter_id, post_id),
+  UNIQUE (reporter_id, comment_id)
+);
+CREATE INDEX IF NOT EXISTS forum_reports_status_created_idx
+  ON forum_reports (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS admin_contact_messages (
+  id         VARCHAR(36) PRIMARY KEY,
+  user_id    VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subject    VARCHAR(100) NOT NULL,
+  message    TEXT NOT NULL,
+  status     VARCHAR(20) NOT NULL DEFAULT 'open',
+  admin_response TEXT NOT NULL DEFAULT '',
+  responded_by VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+  responded_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE admin_contact_messages ADD COLUMN IF NOT EXISTS admin_response TEXT NOT NULL DEFAULT '';
+ALTER TABLE admin_contact_messages ADD COLUMN IF NOT EXISTS responded_by VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE admin_contact_messages ADD COLUMN IF NOT EXISTS responded_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS admin_contact_messages_status_created_idx
+  ON admin_contact_messages (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id           VARCHAR(36) PRIMARY KEY,
+  recipient_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  actor_id     VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+  type         VARCHAR(40) NOT NULL,
+  title        VARCHAR(150) NOT NULL,
+  body         TEXT NOT NULL DEFAULT '',
+  target_path  VARCHAR(500) NOT NULL DEFAULT '',
+  source_key   VARCHAR(200) UNIQUE,
+  metadata     JSONB NOT NULL DEFAULT '{}'::jsonb,
+  read_at      TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS notifications_recipient_created_idx
+  ON notifications (recipient_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS notifications_recipient_unread_idx
+  ON notifications (recipient_id, read_at) WHERE read_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id              VARCHAR(36) PRIMARY KEY,
+  author_id       VARCHAR(36) REFERENCES users(id) ON DELETE SET NULL,
+  title           VARCHAR(150) NOT NULL,
+  content         TEXT NOT NULL,
+  audience        VARCHAR(20) NOT NULL DEFAULT 'all',
+  enrollment_year SMALLINT,
+  status          VARCHAR(20) NOT NULL DEFAULT 'draft',
+  is_pinned       BOOLEAN NOT NULL DEFAULT FALSE,
+  publish_at      TIMESTAMPTZ,
+  expires_at      TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (audience = 'all' OR (audience = 'cohort' AND enrollment_year IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS announcements_status_publish_idx
+  ON announcements (status, publish_at DESC);
+
+CREATE TABLE IF NOT EXISTS announcement_reads (
+  announcement_id VARCHAR(36) NOT NULL REFERENCES announcements(id) ON DELETE CASCADE,
+  user_id          VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  read_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (announcement_id, user_id)
+);
 
 -- Legacy submission records. Forum posts will be introduced separately so the
 -- existing submission feature is not silently changed into a public forum.

@@ -8,6 +8,8 @@ import authRouter from './routes/auth';
 import postsRouter from './routes/posts';
 import adminRouter from './routes/admin';
 import forumRouter from './routes/forum';
+import profileRouter from './routes/profile';
+import notificationsRouter from './routes/notifications';
 import { backfillAnonymousIdentities } from './services/forum-identity';
 
 dotenv.config();
@@ -37,6 +39,8 @@ app.use('/api/auth',  authRouter);
 app.use('/api/posts', postsRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/forum', forumRouter);
+app.use('/api/profile', profileRouter);
+app.use('/api/notifications', notificationsRouter);
 
 // ── 健康检查 ─────────────────────────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));

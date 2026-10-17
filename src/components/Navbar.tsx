@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import Logo from "@/assets/nav/logo.png";
 import { useAuth } from "../context/AuthContext";
 import AuthModal from "./AuthModal";
+import NotificationBell from "./NotificationBell";
 
 export default function Navbar() {
   const location = useLocation();
@@ -89,7 +90,7 @@ export default function Navbar() {
     { path: "/submit", label: "投稿" },
     { path: "/community", label: "论坛" },
     { path: "/join-us", label: "加入我们" },
-    ...(user?.role === "admin" ? [{ path: "/admin/forum", label: "论坛管理" }] : []),
+    ...(user?.role === "admin" ? [{ path: "/admin", label: "管理后台" }] : []),
   ];
 
   const openLogin = () => {
@@ -184,7 +185,8 @@ export default function Navbar() {
               {/* Auth / User Area */}
               <div className="ml-[42px]" ref={dropdownRef}>
                 {isLoggedIn && user ? (
-                  <div className="relative">
+                  <div className="relative flex items-center gap-2">
+                    <NotificationBell inverted={!isLight} />
                     <motion.button
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
@@ -217,7 +219,7 @@ export default function Navbar() {
                           className="absolute right-0 top-12 min-w-max bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden z-50"
                         >
                           <button
-                            onClick={() => { navigate("/profile"); setUserDropdownOpen(false); }}
+                            onClick={() => { navigate(user.role === "admin" ? "/admin" : "/profile"); setUserDropdownOpen(false); }}
                             className="w-full flex items-center gap-2.5 whitespace-nowrap text-base font-semibold text-slate-700 hover:bg-[#F5F5F5] transition-colors"
                             style={{ padding: "16px 20px" }}
                           >
@@ -311,11 +313,12 @@ export default function Navbar() {
 
               {isLoggedIn && user ? (
                 <>
+                  <NotificationBell mobile />
                   <button
-                    onClick={() => { navigate("/profile"); setMobileMenuOpen(false); }}
+                    onClick={() => { navigate(user.role === "admin" ? "/admin" : "/profile"); setMobileMenuOpen(false); }}
                     className="block px-6 py-4 text-center text-lg font-bold text-slate-900 hover:text-[#0067D1] transition-all"
                   >
-                    个人中心（{user.username}）
+                    {user.role === "admin" ? "管理员中心" : "个人中心"}（{user.username}）
                   </button>
                   <button
                     onClick={() => { handleLogout(); setMobileMenuOpen(false); }}
