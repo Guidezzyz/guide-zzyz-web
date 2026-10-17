@@ -50,7 +50,7 @@ export async function sendSubmissionReviewEmail(input: {
   fileName: string;
   fileSize: number;
 }): Promise<void> {
-  const reviewUrl = `${(process.env.APP_BASE_URL || 'http://localhost:5173').replace(/\/$/, '')}/admin?tab=submissions`;
+  const reviewUrl = `${(process.env.APP_BASE_URL || 'http://localhost:3000').replace(/\/$/, '')}/admin?tab=submissions`;
   await sendEmail({
     to: input.to,
     subject: `新投稿待审核：${input.fileName}`,

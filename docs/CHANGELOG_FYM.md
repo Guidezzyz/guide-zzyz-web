@@ -292,3 +292,20 @@
 - `docs/CHANGELOG_FYM.md`
 - `src/index.css`
 - `src/pages/Home.tsx`
+
+## 2026-10-17：README 与数据库配置文档更新
+
+### 修改功能
+
+- README 更新为当前功能清单，补充论坛、通知、管理员后台和投稿审核能力。
+- 增加 PostgreSQL 数据库创建、环境变量、结构初始化、连接验证和常见错误说明。
+- 补充首个管理员、段长规则、邮件服务、投稿文件存储和旧论坛迁移的配置流程。
+- 明确敏感配置的安全要求，并提供仅在当前 PowerShell 会话中设置管理员信息的方法。
+- 将邮件审核链接的默认前端地址与 Vite 开发端口统一为 `http://localhost:3000`。
+
+### 修改文件
+
+- `.env.example`
+- `README.md`
+- `docs/CHANGELOG_FYM.md`
+- `server/services/email.ts`
