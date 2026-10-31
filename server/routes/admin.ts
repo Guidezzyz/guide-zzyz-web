@@ -612,6 +612,7 @@ router.get('/forum/posts/:number/comments', async (req, res) => {
        JOIN users u ON u.id = c.author_id
        LEFT JOIN forum_post_identities identity
          ON identity.post_id = c.post_id AND identity.user_id = c.author_id
+        AND identity.identity_date = (c.created_at AT TIME ZONE 'Asia/Shanghai')::date
        WHERE p.public_number = $1 ORDER BY c.floor_number`,
       [Number(req.params.number)],
     );

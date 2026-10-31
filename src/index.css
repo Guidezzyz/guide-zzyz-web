@@ -31,7 +31,13 @@
     min-height: 100vh;
     background-color: var(--color-bg);
     color: var(--color-text);
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
+    font-family:
+      Inter,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Helvetica Neue",
+      "Segoe UI",
+      sans-serif;
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -39,6 +45,28 @@
 
   #root {
     min-height: 100vh;
+  }
+
+  :where(
+    a[href],
+    button:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    summary,
+    select:not(:disabled),
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    input[type="file"]:not(:disabled)
+  ) {
+    cursor: pointer;
+  }
+
+  :where(
+    button:disabled,
+    [role="button"][aria-disabled="true"],
+    select:disabled,
+    input:disabled
+  ) {
+    cursor: not-allowed;
   }
 
   :where(h1):not([class]) {

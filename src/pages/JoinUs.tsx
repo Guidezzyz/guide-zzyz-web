@@ -202,10 +202,9 @@ export default function JoinUs() {
                 className="bg-white rounded-2xl md:rounded-3xl shadow-md hover:shadow-lg transition-all"
                 style={{ padding: "40px" }}
               >
-                <div className="flex items-center md:block" style={{ marginBottom: props => window.innerWidth < 768 ? '5px' : '0' }}>
+                <div className="flex items-center gap-5 md:block">
                   <div
                     className="w-14 h-14 md:w-16 md:h-16 shrink-0 md:mx-auto rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shadow-md text-white md:mb-5"
-                    style={{ marginRight: "20px" }} // Mobile only effectively due to md:mx-auto overriding
                   >
                     {reason.icon}
                   </div>
@@ -285,7 +284,7 @@ export default function JoinUs() {
                 style={{ padding: "40px" }}
               >
                 <div className="flex flex-col md:flex-row items-start gap-0 md:gap-8">
-                  <div className="flex items-center md:block md:w-auto md:shrink-0" style={{ marginBottom: "5px" }}>
+                  <div className="flex items-center gap-5 md:block md:w-auto md:shrink-0">
                     <motion.div
                       initial={{ scale: 0.8 }}
                       animate={{ scale: 1 }}
@@ -295,7 +294,6 @@ export default function JoinUs() {
                         duration: 0.4,
                       }}
                       className={`bg-gradient-to-br ${departments[selectedDepartment].color} text-white rounded-xl w-14 h-14 md:w-16 md:h-16 flex items-center justify-center flex-shrink-0 shadow-md md:mx-0`}
-                      style={{ marginRight: "20px" }}
                     >
                       {departments[selectedDepartment].icon}
                     </motion.div>
@@ -411,10 +409,9 @@ export default function JoinUs() {
                 className="bg-white rounded-2xl md:rounded-3xl shadow-md hover:shadow-lg transition-all text-left md:text-center"
                 style={{ padding: "32px 24px" }}
               >
-                <div className="flex items-center md:block">
+                <div className="flex items-center gap-5 md:block">
                   <div
                     className={`${step.color} text-white rounded-xl w-14 h-14 md:w-16 md:h-16 flex items-center justify-center shrink-0 md:mx-auto shadow-md md:mb-5`}
-                    style={{ marginRight: "20px" }}
                   >
                     {step.icon}
                   </div>

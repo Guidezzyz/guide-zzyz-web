@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import pool from '../db';
+import { backfillAnonymousIdentities } from '../services/forum-identity';
 
 async function main(): Promise<void> {
   const schema = readFileSync(join(process.cwd(), 'server', 'schema.sql'), 'utf8');
@@ -14,6 +15,10 @@ async function main(): Promise<void> {
      ORDER BY column_name`,
   );
   if (rows.length !== 5) throw new Error('投稿审核字段初始化不完整');
+  const backfilledIdentities = await backfillAnonymousIdentities();
+  if (backfilledIdentities > 0) {
+    console.log(`已补全 ${backfilledIdentities} 条按日匿名身份记录`);
+  }
   console.log('PostgreSQL 数据库结构初始化完成');
 }
 

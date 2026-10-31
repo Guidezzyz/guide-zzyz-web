@@ -157,6 +157,7 @@ router.get('/posts', optionalAuthenticate, async (req: AuthRequest, res) => {
          JOIN forum_post_counters counters ON counters.post_id = p.id
          LEFT JOIN forum_post_identities identity
            ON identity.post_id = p.id AND identity.user_id = p.author_id
+          AND identity.identity_date = (p.created_at AT TIME ZONE 'Asia/Shanghai')::date
          WHERE p.status = 'published'
            AND ($2::text = '' OR p.title ILIKE '%' || $2 || '%' OR p.content ILIKE '%' || $2 || '%')
          ORDER BY p.created_at DESC, p.public_number DESC LIMIT $3 OFFSET $4`,
@@ -224,6 +225,7 @@ router.get('/posts/:number', optionalAuthenticate, async (req: AuthRequest, res)
        JOIN forum_post_counters counters ON counters.post_id = p.id
        LEFT JOIN forum_post_identities identity
          ON identity.post_id = p.id AND identity.user_id = p.author_id
+        AND identity.identity_date = (p.created_at AT TIME ZONE 'Asia/Shanghai')::date
        WHERE p.public_number = $1 AND p.status = 'published'`,
       [number, req.userId ?? null],
     );
@@ -403,6 +405,7 @@ router.get('/posts/:number/comments', optionalAuthenticate, async (req: AuthRequ
        LEFT JOIN forum_comments parent ON parent.id = c.parent_comment_id
        LEFT JOIN forum_post_identities identity
          ON identity.post_id = c.post_id AND identity.user_id = c.author_id
+        AND identity.identity_date = (c.created_at AT TIME ZONE 'Asia/Shanghai')::date
        WHERE p.public_number = $1 AND p.status = 'published'
        ORDER BY c.floor_number ASC`,
       [number, req.userId ?? null],
@@ -499,7 +502,7 @@ router.post('/posts/:number/comments', authenticate, async (req: AuthRequest, re
       recipientId,
       actorId: req.userId,
       type: parentAuthorId ? 'comment_reply' : 'post_reply',
-      title: parentAuthorId ? `有人回复了你的 ${parentFloor} 楼` : '你的帖子收到新回复',
+      title: parentAuthorId ? '有人回复了你的评论' : '你的帖子收到新回复',
       body: `${authorLabel}：${content.slice(0, 120)}`,
       targetPath: `/community/${publicNumber(number)}#floor-${floor}`,
       sourceKey: `comment:${id}:reply:${recipientId}`,

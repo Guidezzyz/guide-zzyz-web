@@ -116,13 +116,43 @@ CREATE TABLE IF NOT EXISTS forum_post_counters (
 CREATE TABLE IF NOT EXISTS forum_post_identities (
   post_id       VARCHAR(36) NOT NULL REFERENCES forum_posts(id) ON DELETE CASCADE,
   user_id       VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  identity_date DATE NOT NULL DEFAULT ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Shanghai')::date),
   anonymous_code VARCHAR(4) NOT NULL,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (post_id, user_id),
-  UNIQUE (post_id, anonymous_code)
+  PRIMARY KEY (post_id, user_id, identity_date)
 );
+ALTER TABLE forum_post_identities ADD COLUMN IF NOT EXISTS identity_date DATE;
+UPDATE forum_post_identities
+SET identity_date = (created_at AT TIME ZONE 'Asia/Shanghai')::date
+WHERE identity_date IS NULL;
+ALTER TABLE forum_post_identities
+  ALTER COLUMN identity_date SET DEFAULT ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Shanghai')::date),
+  ALTER COLUMN identity_date SET NOT NULL;
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'forum_post_identities'::regclass
+      AND contype = 'p'
+      AND pg_get_constraintdef(oid) NOT ILIKE '%identity_date%'
+  ) THEN
+    ALTER TABLE forum_post_identities DROP CONSTRAINT forum_post_identities_pkey;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'forum_post_identities'::regclass AND contype = 'p'
+  ) THEN
+    ALTER TABLE forum_post_identities
+      ADD CONSTRAINT forum_post_identities_pkey PRIMARY KEY (post_id, user_id, identity_date);
+  END IF;
+END $$;
+ALTER TABLE forum_post_identities
+  DROP CONSTRAINT IF EXISTS forum_post_identities_post_id_anonymous_code_key;
+CREATE UNIQUE INDEX IF NOT EXISTS forum_post_identities_post_date_code_uidx
+  ON forum_post_identities (post_id, identity_date, anonymous_code);
+DROP INDEX IF EXISTS forum_post_identities_user_code_idx;
 CREATE INDEX IF NOT EXISTS forum_post_identities_user_code_idx
-  ON forum_post_identities (user_id, anonymous_code);
+  ON forum_post_identities (user_id, identity_date, anonymous_code);
 
 CREATE TABLE IF NOT EXISTS forum_comments (
   id                VARCHAR(36) PRIMARY KEY,
