@@ -237,124 +237,143 @@ export default function Admin() {
   };
 
   if (setupLoading) {
-    return <main className="min-h-screen bg-slate-50 p-8 text-slate-600">正在连接管理员服务…</main>;
+    return (
+      <main className="admin-page">
+        <p className="admin-loading">正在连接管理员服务…</p>
+      </main>
+    );
   }
 
   if (!isLoggedIn) {
     return (
-      <main className="min-h-screen bg-slate-50 px-4 py-12">
-        <section className="mx-auto max-w-lg rounded-2xl bg-white p-8 shadow-lg">
-          <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-blue-700">Internal only</p>
-          <h1 className="mb-2 text-3xl font-bold text-slate-900">内容管理</h1>
-          <p className="mb-6 text-slate-600">此页面仅供项目内部管理员使用，不会出现在公开导航中。</p>
+      <main className="admin-page admin-page--auth">
+        <section className="admin-auth">
+          <div className="admin-auth__intro">
+            <p className="admin-auth__brand">求学指南酱 <span>·</span> 内部工作台</p>
+            <h1>把经验整理好，分享给更多人。</h1>
+            <p>在这里管理论坛文章、标签与团队管理员。</p>
+            <div className="admin-auth__line" />
+            <span className="admin-auth__caption">CONTENT MANAGEMENT</span>
+          </div>
 
-          <form onSubmit={registrationAvailable ? handleBootstrap : handleLogin} className="space-y-4">
-            <label className="block text-sm font-medium text-slate-700">
-              管理员用户名
-              <input
-                autoComplete="username"
-                required
-                minLength={3}
-                maxLength={40}
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
-              />
-            </label>
-            <label className="block text-sm font-medium text-slate-700">
-              管理员密码（至少 12 位）
-              <input
-                autoComplete={registrationAvailable ? "new-password" : "current-password"}
-                required
-                minLength={12}
-                maxLength={128}
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
-              />
-            </label>
-            {registrationAvailable && (
-              <label className="block text-sm font-medium text-slate-700">
-                服务端初始化密钥
+          <div className="admin-auth__panel">
+            <p className="admin-auth__eyebrow">{registrationAvailable ? "INITIAL SETUP" : "ADMIN SIGN IN"}</p>
+            <h2>{registrationAvailable ? "创建管理员账号" : "欢迎回来"}</h2>
+            <p className="admin-auth__hint">
+              {registrationAvailable ? "完成初始化后即可开始管理论坛内容。" : "登录后继续管理论坛内容。"}
+            </p>
+
+            <form onSubmit={registrationAvailable ? handleBootstrap : handleLogin} className="admin-auth__form">
+              <label className="admin-field">
+                管理员用户名
                 <input
-                  autoComplete="off"
+                  autoComplete="username"
                   required
-                  type="password"
-                  value={registrationKey}
-                  onChange={(event) => setRegistrationKey(event.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+                  minLength={3}
+                  maxLength={40}
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  className="admin-input"
                 />
               </label>
-            )}
-            {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-            {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
-            <button disabled={busy} className="w-full rounded-lg bg-blue-700 px-4 py-3 font-semibold text-white disabled:opacity-60">
-              {busy ? "请稍候…" : registrationAvailable ? "初始化管理员账号" : "管理员登录"}
-            </button>
-          </form>
+              <label className="admin-field">
+                管理员密码（至少 4 位）
+                <input
+                  autoComplete={registrationAvailable ? "new-password" : "current-password"}
+                  required
+                  minLength={4}
+                  maxLength={128}
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="admin-input"
+                />
+              </label>
+              {registrationAvailable && (
+                <label className="admin-field">
+                  服务端初始化密钥
+                  <input
+                    autoComplete="off"
+                    required
+                    type="password"
+                    value={registrationKey}
+                    onChange={(event) => setRegistrationKey(event.target.value)}
+                    className="admin-input"
+                  />
+                </label>
+              )}
+              {error && <p role="alert" className="admin-message admin-message--error">{error}</p>}
+              {notice && <p role="status" className="admin-message admin-message--success">{notice}</p>}
+              <button disabled={busy} className="admin-button admin-button--primary">
+                {busy ? "请稍候…" : registrationAvailable ? "初始化管理员账号" : "管理员登录"}
+              </button>
+            </form>
 
-          {!registrationAvailable && (
-            <p className="mt-4 text-sm text-slate-500">
-              {error ? "请检查后端服务状态及管理员凭据。" : "管理员注册仅在服务端启用初始化密钥且尚无管理员时开放。"}
-            </p>
-          )}
+            {!registrationAvailable && (
+              <p className="admin-auth__footnote">
+                {error ? "请检查后端服务状态及管理员凭据。" : "管理员注册仅在服务端启用初始化密钥且尚无管理员时开放。"}
+              </p>
+            )}
+          </div>
         </section>
       </main>
     );
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+    <main className="admin-page admin-page--dashboard">
+      <div className="admin-dashboard">
+        <header className="admin-header">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-blue-700">Internal admin</p>
-            <h1 className="text-3xl font-bold text-slate-900">论坛管理</h1>
+            <p className="admin-header__eyebrow">求学指南酱 <span>·</span> INTERNAL</p>
+            <h1 className="admin-header__title">论坛管理</h1>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <button onClick={() => setShowNewAdminForm((shown) => !shown)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium">
+          <div className="admin-header__actions">
+            <button onClick={() => setShowNewAdminForm((shown) => !shown)} className="admin-button admin-button--secondary">
               新建管理员
             </button>
-            <button onClick={logout} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium">
+            <button onClick={logout} className="admin-button admin-button--secondary">
               退出登录
             </button>
           </div>
         </header>
 
         {showNewAdminForm && (
-          <form onSubmit={handleCreateAdmin} className="mb-6 grid gap-3 rounded-xl bg-white p-5 shadow-sm md:grid-cols-[1fr_1fr_auto]">
-            <input required minLength={3} maxLength={40} placeholder="新管理员用户名" value={newAdminUsername} onChange={(event) => setNewAdminUsername(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
-            <input required minLength={12} maxLength={128} type="password" placeholder="密码（至少 12 位）" value={newAdminPassword} onChange={(event) => setNewAdminPassword(event.target.value)} className="rounded-lg border border-slate-300 px-3 py-2" />
-            <button disabled={busy} className="rounded-lg bg-slate-800 px-4 py-2 font-semibold text-white disabled:opacity-60">创建账号</button>
+          <form onSubmit={handleCreateAdmin} className="admin-new-admin">
+            <input required minLength={3} maxLength={40} placeholder="新管理员用户名" value={newAdminUsername} onChange={(event) => setNewAdminUsername(event.target.value)} className="admin-input" />
+            <input required minLength={4} maxLength={128} type="password" placeholder="密码（至少 4 位）" value={newAdminPassword} onChange={(event) => setNewAdminPassword(event.target.value)} className="admin-input" />
+            <button disabled={busy} className="admin-button admin-button--primary">创建账号</button>
           </form>
         )}
 
-        {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        {notice && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
+        {error && <p role="alert" className="admin-message admin-message--error">{error}</p>}
+        {notice && <p role="status" className="admin-message admin-message--success">{notice}</p>}
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
-          <section className="rounded-xl bg-white p-5 shadow-sm">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-slate-900">文章列表</h2>
+        <div className="admin-layout">
+          <section className="admin-panel">
+            <div className="admin-panel__header">
+              <div>
+                <p className="admin-panel__eyebrow">PUBLISHED CONTENT</p>
+                <h2 className="admin-panel__title">文章列表</h2>
+              </div>
               <button
                 onClick={() => { setEditingSlug(null); setEditor(emptyEditor); setError(""); }}
-                className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white"
+                className="admin-button admin-button--primary"
               >
                 新建文章
               </button>
             </div>
             {posts.length === 0 ? (
-              <p className="text-sm text-slate-500">暂无文章。</p>
+              <p className="admin-empty">暂无文章。</p>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul className="admin-post-list">
                 {posts.map((post) => (
-                  <li key={post.slug} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-slate-900">{post.title}</p>
-                      <p className="text-sm text-slate-500">{post.tags.join(" · ") || "未分类"} · 阅读 {post.views}</p>
+                  <li key={post.slug} className="admin-post-row">
+                    <div className="admin-post-row__content">
+                      <p className="admin-post-row__title">{post.title}</p>
+                      <p className="admin-post-row__meta">{post.tags.join(" · ") || "未分类"} · 阅读 {post.views}</p>
                     </div>
-                    <button disabled={busy} onClick={() => void loadPost(post.slug)} className="rounded-md border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-60">
+                    <button disabled={busy} onClick={() => void loadPost(post.slug)} className="admin-button admin-button--small">
                       编辑
                     </button>
                   </li>
@@ -363,40 +382,45 @@ export default function Admin() {
             )}
           </section>
 
-          <section className="rounded-xl bg-white p-5 shadow-sm">
-            <h2 className="mb-4 text-xl font-bold text-slate-900">{editingSlug ? "编辑文章" : "发布文章"}</h2>
-            <form onSubmit={handleSavePost} className="space-y-4">
-              <label className="block text-sm font-medium text-slate-700">
+          <section className="admin-panel">
+            <div className="admin-panel__header">
+              <div>
+                <p className="admin-panel__eyebrow">MARKDOWN EDITOR</p>
+                <h2 className="admin-panel__title">{editingSlug ? "编辑文章" : "发布文章"}</h2>
+              </div>
+            </div>
+            <form onSubmit={handleSavePost} className="admin-editor">
+              <label className="admin-field">
                 Markdown 文件（可选）
                 <input
                   type="file"
                   accept=".md,.markdown,text/markdown"
                   onChange={(event) => void handleMarkdownFile(event.target.files?.[0])}
-                  className="mt-1 block w-full text-sm"
+                  className="admin-file"
                   disabled={Boolean(editingSlug)}
                 />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="admin-field">
                 标题
-                <input required maxLength={160} value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+                <input required maxLength={160} value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} className="admin-input" />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="admin-field">
                 文章标识（slug，仅小写字母、数字和连字符）
-                <input required pattern="[a-z0-9]+(-[a-z0-9]+)*" disabled={Boolean(editingSlug)} value={editor.slug} onChange={(event) => setEditor({ ...editor, slug: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
+                <input required pattern="[a-z0-9]+(-[a-z0-9]+)*" disabled={Boolean(editingSlug)} value={editor.slug} onChange={(event) => setEditor({ ...editor, slug: event.target.value })} className="admin-input" />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="admin-field">
                 标签（逗号分隔）
-                <input required value={editor.tags} onChange={(event) => setEditor({ ...editor, tags: event.target.value })} placeholder="学习经验, 数学" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+                <input required value={editor.tags} onChange={(event) => setEditor({ ...editor, tags: event.target.value })} placeholder="学习经验, 数学" className="admin-input" />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="admin-field">
                 摘要（可选）
-                <textarea maxLength={300} rows={2} value={editor.excerpt} onChange={(event) => setEditor({ ...editor, excerpt: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+                <textarea maxLength={300} rows={2} value={editor.excerpt} onChange={(event) => setEditor({ ...editor, excerpt: event.target.value })} className="admin-input admin-textarea" />
               </label>
-              <label className="block text-sm font-medium text-slate-700">
+              <label className="admin-field">
                 Markdown 正文
-                <textarea required rows={14} value={editor.content} onChange={(event) => setEditor({ ...editor, content: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" />
+                <textarea required rows={14} value={editor.content} onChange={(event) => setEditor({ ...editor, content: event.target.value })} className="admin-input admin-textarea admin-textarea--content" />
               </label>
-              <button disabled={busy} className="w-full rounded-lg bg-blue-700 px-4 py-3 font-semibold text-white disabled:opacity-60">
+              <button disabled={busy} className="admin-button admin-button--primary admin-button--submit">
                 {busy ? "保存中…" : editingSlug ? "保存修改" : "发布文章"}
               </button>
             </form>

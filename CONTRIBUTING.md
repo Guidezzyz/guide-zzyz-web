@@ -65,7 +65,7 @@
 
 文章发布和更新请求使用 JSON，字段为 `slug`、`title`、`excerpt`、`tags`（字符串数组）和 `content`（Markdown 正文）。管理界面支持选择 `.md` 文件导入或直接编辑正文。新文章 slug 仅允许小写英文字母、数字和单连字符；文章需至少有一个标签。
 
-管理员 token 通过 `Authorization: Bearer <token>` 传入，12 小时后过期；管理员密码需 12–128 个字符，使用 PBKDF2-HMAC-SHA256 哈希后存储。当前存储适用于 MVP 单实例部署；多实例部署、HTTPS 和更完整的安全加固属于后续阶段。
+管理员 token 通过 `Authorization: Bearer <token>` 传入，12 小时后过期；管理员密码需 4–128 个字符，使用 PBKDF2-HMAC-SHA256 哈希后存储。当前存储适用于 MVP 单实例部署；多实例部署、HTTPS 和更完整的安全加固属于后续阶段。
 
 ### 二、 根目录结构
 
