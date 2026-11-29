@@ -3,3 +3,4 @@ build/
 local/
 .codewhale/
 tmp
+zzyz-web-backend-golang/data/

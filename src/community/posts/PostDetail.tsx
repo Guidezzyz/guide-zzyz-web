@@ -1,108 +1,105 @@
-import { useParams } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
-import CommentBox from "../comments/CommentBox"
-const PostDetail = () => {
+import { contentApi, type ContentPost } from "../../lib/contentApi";
+
+export default function PostDetail() {
   const { slug } = useParams();
-  const [content, setContent] = useState<string>("");
+  const [post, setPost] = useState<ContentPost | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!slug) return;
+    let active = true;
+    async function loadPost() {
+      if (!slug) {
+        setError("文章地址无效");
+        setLoading(false);
+        return;
+      }
 
-    // public/posts 里对应的 Markdown 文件
-    fetch(`/posts/${slug}.md`)
-      .then(res => res.text())
-      .then((text) => {
-        // 如果你原本有 YAML meta，用 --- 分割
-        const parts = text.split("---");
-        const content = parts.slice(2).join("---"); // 去掉 meta
-        setContent(content);
-      })
-      .catch(() => {
-        setContent("无法加载文章内容。");
-      });
+      setLoading(true);
+      setPost(null);
+      setError("");
+
+      try {
+        const result = await contentApi.getPost(slug);
+        if (!active) return;
+        setPost(result);
+
+        const viewKey = `guide_post_viewed_${slug}`;
+        if (!sessionStorage.getItem(viewKey)) {
+          try {
+            const { views } = await contentApi.recordView(slug);
+            sessionStorage.setItem(viewKey, "1");
+            if (active) setPost((current) => current ? { ...current, views } : current);
+          } catch (cause) {
+            if (active) {
+              setError(cause instanceof Error ? `阅读量未能记录：${cause.message}` : "阅读量未能记录");
+            }
+          }
+        }
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "无法加载文章");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void loadPost();
+    return () => { active = false; };
   }, [slug]);
 
-  if (!content) return <div>加载中...</div>;
+  if (loading) {
+    return (
+      <main className="forum-detail-page">
+        <div className="forum-detail forum-detail--loading" aria-label="正在加载文章">
+          <div className="forum-skeleton forum-skeleton--short" />
+          <div className="forum-skeleton forum-skeleton--title" />
+          <div className="forum-skeleton" />
+          <div className="forum-skeleton forum-skeleton--medium" />
+        </div>
+      </main>
+    );
+  }
+
+  if (!post) {
+    return (
+      <main className="forum-detail-page">
+        <section className="forum-detail forum-detail--empty">
+          <p role="alert" className="forum-empty__title">{error || "文章不存在或无法加载。"}</p>
+          <Link to="/community" className="forum-detail__back">← 返回论坛</Link>
+        </section>
+      </main>
+    );
+  }
 
   return (
-    <div
-      style={{
-        maxWidth: "800px",
-        margin: "0 auto",
-        padding: "40px 24px 80px 24px",
-        background: "#ffffff",
-        borderRadius: "16px",
-        boxShadow: "0 8px 30px rgba(0,0,0,0.05)",
-      }}
-    >
-      <button
-        onClick={() => window.history.back()}
-        style={{
-          background: "#f3f4f6",
-          border: "none",
-          padding: "8px 14px",
-          borderRadius: "8px",
-          fontSize: "13px",
-          color: "#374151",
-          cursor: "pointer",
-          marginBottom: "30px",
-          transition: "all 0.2s ease",
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = "#e5e7eb";
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = "#f3f4f6";
-        }}
-      >
-        ← 返回列表
-      </button>
-
-      <h1
-        style={{
-        fontSize: "28px",
-        fontWeight: "700",
-        marginBottom: "30px",
-        color: "#1f2937",
-        lineHeight: "1.4",
-      }}
-      >
-        {slug}
-      </h1>
-
-      <div
-        style={{
-          fontSize: "16px",
-          lineHeight: "1.9",
-          color: "#374151",
-          maxWidth: "680px",
-        }}
-      >
-        <ReactMarkdown>{content}</ReactMarkdown>
-      </div>
-      {/* 评论区 */}
-      {/* 分割线 */}
-      <hr style={{
-        margin: "60px 0 40px 0",
-        border: "none",
-        borderTop: "1px solid #185adcff"
-      }} />
-      {slug && (
-        <div
-          style={{
-            background: "#f1f1f1ff",
-            borderRadius: "16px",
-            padding: "0px",
-            boxShadow: "0 0px 0px rgba(0,0,0,0.04)",
-          }}
-        >
-
-          <CommentBox postId={slug} />
+    <main className="forum-detail-page">
+      <article className="forum-detail">
+        <Link to="/community" className="forum-detail__back">
+          <span aria-hidden="true">←</span> 返回论坛
+        </Link>
+        <header className="forum-detail__header">
+          <div className="forum-detail__meta">
+            <time dateTime={post.createdAt}>{new Date(post.createdAt).toLocaleDateString("zh-CN")}</time>
+            <span>阅读 {post.views}</span>
+          </div>
+          <h1 className="forum-detail__title">{post.title}</h1>
+          <div className="forum-detail__tags">
+            {post.tags.map((tag) => (
+              <span key={tag}>
+                {tag}
+              </span>
+            ))}
+          </div>
+        </header>
+        {post.excerpt && <p className="forum-detail__excerpt">{post.excerpt}</p>}
+        {error && <p role="status" className="forum-detail__notice">{error}</p>}
+        <div className="forum-detail__body">
+          <ReactMarkdown>{post.content}</ReactMarkdown>
         </div>
-      )}
-    </div>
+      </article>
+    </main>
   );
-};
-
-export default PostDetail;
+}

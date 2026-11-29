@@ -7,7 +7,6 @@ const app = express()
 app.use(cors())
 app.use(express.json())
 
-// 读取评论
 app.get("/comments/:id", (req, res) => {
   const filePath = path.join(
     process.cwd(),
@@ -23,7 +22,6 @@ app.get("/comments/:id", (req, res) => {
   res.json(JSON.parse(data))
 })
 
-// 新增评论（支持 parentId）
 app.post("/comments/:id", (req, res) => {
   const filePath = path.join(
     process.cwd(),
@@ -54,7 +52,6 @@ app.post("/comments/:id", (req, res) => {
   }
 
   fs.writeFileSync(filePath, JSON.stringify(comments, null, 2))
-
   res.json(newComment)
 })
 

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  Sparkles,
   Trophy,
   Heart,
   Code,
@@ -9,7 +8,6 @@ import {
   FileEdit,
   Users,
   Gift,
-  Target,
 } from "lucide-react";
 import { useIsMobile } from "../components/ui/use-mobile";
 
@@ -82,33 +80,6 @@ export default function JoinUs() {
       ],
       requirements:
         "文笔流畅，有良好的写作能力，对教育话题感兴趣",
-    },
-  ];
-
-  const recruitmentFlow = [
-    {
-      title: "在线报名",
-      icon: <FileEdit className="w-8 h-8 md:w-10 md:h-10" />,
-      description: "填写报名表单，提交个人信息",
-      color: "bg-purple-500",
-    },
-    {
-      title: "简历初筛",
-      icon: <Target className="w-8 h-8 md:w-10 md:h-10" />,
-      description: "团队审核简历，筛选合适候选人",
-      color: "bg-pink-500",
-    },
-    {
-      title: "综合考核",
-      icon: <Trophy className="w-8 h-8 md:w-10 md:h-10" />,
-      description: "面试交流，完成部门任务考核",
-      color: "bg-amber-500",
-    },
-    {
-      title: "加入团队",
-      icon: <Sparkles className="w-8 h-8 md:w-10 md:h-10" />,
-      description: "成为正式成员，开启精彩旅程",
-      color: "bg-green-500",
     },
   ];
 
@@ -377,62 +348,6 @@ export default function JoinUs() {
               </motion.div>
             )}
           </AnimatePresence>
-        </motion.div>
-
-        {/* Recruitment Flow */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.3 }}
-          style={{ marginBottom: "64px" }}
-        >
-          <h2
-            className="text-2xl md:text-3xl font-bold text-black text-center"
-            style={{ marginBottom: "32px" }}
-          >
-            招新流程
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
-            {recruitmentFlow.map((step, index) => (
-              <motion.div
-                key={index}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{
-                  duration: 0.5,
-                  delay: index * 0.1,
-                }}
-                whileHover={{
-                  y: -4,
-                  transition: { duration: 0.2 },
-                }}
-                className="bg-white rounded-2xl md:rounded-3xl shadow-md hover:shadow-lg transition-all text-left md:text-center"
-                style={{ padding: "32px 24px" }}
-              >
-                <div className="flex items-center md:block">
-                  <div
-                    className={`${step.color} text-white rounded-xl w-14 h-14 md:w-16 md:h-16 flex items-center justify-center shrink-0 md:mx-auto shadow-md md:mb-5`}
-                    style={{ marginRight: "20px" }}
-                  >
-                    {step.icon}
-                  </div>
-                  <h3
-                    className="text-lg md:text-xl font-bold text-black md:mb-3"
-                  >
-                    {step.title}
-                  </h3>
-                </div>
-                <p
-                  className="text-sm md:text-base leading-relaxed"
-                  style={{ color: "#707070", marginTop: "10px" }}
-                >
-                  {step.description}
-                </p>
-              </motion.div>
-            ))}
-          </div>
         </motion.div>
 
         {/* Team Members */}
